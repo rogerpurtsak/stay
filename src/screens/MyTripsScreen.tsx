@@ -5,11 +5,15 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
+  RefreshControl,
+  Alert,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
+import { Snackbar } from '../components/Snackbar';
 
 type UserTrip = {
   tripId: string;
@@ -79,19 +83,48 @@ export default function MyTripsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [trips, setTrips] = useState<UserTrip[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
+  const [toast, setToast] = useState<{ message: string; id: number } | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     const data = await apiClient.get<UserTrip[]>('/api/users/me/trips');
     setTrips(data);
-    setLoading(false);
   }, []);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    setLoading(true);
+    setError(false);
+    load().catch(() => setError(true)).finally(() => setLoading(false));
+  }, [load]));
 
-  const handleLeave = async (trip: UserTrip) => {
-    await apiClient.delete(`/api/trips/${trip.tripId}/members/me`);
-    setTrips(prev => prev.filter(t => t.tripId !== trip.tripId));
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await load().catch(() => {});
+    setRefreshing(false);
+  };
+
+  const handleLeave = (trip: UserTrip) => {
+    Alert.alert(
+      'Leave trip?',
+      `You'll be removed from the ${trip.locationName} trip.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Leave',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiClient.delete(`/api/trips/${trip.tripId}/members/me`);
+              setTrips(prev => prev.filter(t => t.tripId !== trip.tripId));
+              setToast({ message: 'Left trip', id: Date.now() });
+            } catch (e: any) {
+              Alert.alert('Error', e?.message ?? 'Could not leave trip. Try again.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   if (loading) {
@@ -106,58 +139,62 @@ export default function MyTripsScreen() {
   const joined = trips.filter(t => !t.isCreator);
 
   return (
-    <ScrollView className="flex-1 bg-white">
-      <View className="px-6 pt-14 pb-4 flex-row items-center gap-4">
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text className="text-gray-400 text-base">←</Text>
-        </TouchableOpacity>
-        <Text className="text-2xl font-bold">My Trips</Text>
-      </View>
-
-      {trips.length === 0 ? (
-        <View className="items-center justify-center px-6 pt-20">
-          <Text className="text-4xl mb-4">🧳</Text>
-          <Text className="text-xl font-bold mb-2">No trips yet</Text>
-          <Text className="text-gray-500 text-center">Create or join a trip to get started.</Text>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Onboarding')}
-            className="mt-6 bg-black px-8 py-4 rounded-2xl"
-          >
-            <Text className="text-white font-semibold">Create a trip</Text>
-          </TouchableOpacity>
+    <View className="flex-1 bg-white">
+      <ScrollView
+        className="flex-1"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+      >
+        <View className="px-6 pt-14 pb-4">
+          <Text className="text-2xl font-bold">My Trips</Text>
         </View>
-      ) : (
-        <View className="px-6">
-          {created.length > 0 && (
-            <View className="mb-6">
-              <Text className="text-lg font-bold mb-3">Created by me ({created.length})</Text>
-              {created.map(trip => (
-                <TripCard
-                  key={trip.tripId}
-                  trip={trip}
-                  onOpen={() => navigation.navigate('TripRoom', { tripId: trip.tripId })}
-                />
-              ))}
-            </View>
-          )}
 
-          {joined.length > 0 && (
-            <View className="mb-6">
-              <Text className="text-lg font-bold mb-3">Joined trips ({joined.length})</Text>
-              {joined.map(trip => (
-                <TripCard
-                  key={trip.tripId}
-                  trip={trip}
-                  onOpen={() => navigation.navigate('TripRoom', { tripId: trip.tripId })}
-                  onLeave={() => handleLeave(trip)}
-                />
-              ))}
-            </View>
-          )}
-        </View>
-      )}
+        {trips.length === 0 ? (
+          <View className="items-center justify-center px-6 pt-20">
+            <Ionicons name="bag-outline" size={52} color="#D1D5DB" />
+            <Text className="text-xl font-bold mt-4 mb-2">No trips yet</Text>
+            <Text className="text-gray-500 text-center">Create or join a trip to get started.</Text>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Onboarding')}
+              className="mt-6 bg-black px-8 py-4 rounded-2xl"
+            >
+              <Text className="text-white font-semibold">Create a trip</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View className="px-6">
+            {created.length > 0 && (
+              <View className="mb-6">
+                <Text className="text-lg font-bold mb-3">Created by me ({created.length})</Text>
+                {created.map(trip => (
+                  <TripCard
+                    key={trip.tripId}
+                    trip={trip}
+                    onOpen={() => navigation.navigate('TripRoom', { tripId: trip.tripId })}
+                  />
+                ))}
+              </View>
+            )}
 
-      <View className="h-8" />
-    </ScrollView>
+            {joined.length > 0 && (
+              <View className="mb-6">
+                <Text className="text-lg font-bold mb-3">Joined trips ({joined.length})</Text>
+                {joined.map(trip => (
+                  <TripCard
+                    key={trip.tripId}
+                    trip={trip}
+                    onOpen={() => navigation.navigate('TripRoom', { tripId: trip.tripId })}
+                    onLeave={() => handleLeave(trip)}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        <View className="h-8" />
+      </ScrollView>
+
+      {toast && <Snackbar key={toast.id} message={toast.message} />}
+    </View>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View, Text, TouchableOpacity } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../../App';
@@ -27,6 +27,8 @@ export default function OnboardingScreen() {
   const { user } = useAuth();
   const [step, setStep] = useState(0);
   const [data, setData] = useState<Partial<OnboardingData>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const next = async (update: Partial<OnboardingData>) => {
     const updated = { ...data, ...update };
@@ -39,6 +41,8 @@ export default function OnboardingScreen() {
     const onboardingData = updated as OnboardingData;
 
     if (user) {
+      setSubmitting(true);
+      setError('');
       try {
         const trip = await apiClient.post<{ tripId: string; inviteCode: string }>('/api/trips', {
           locationName: onboardingData.location,
@@ -56,8 +60,10 @@ export default function OnboardingScreen() {
           endDate: onboardingData.endDate,
           guests: onboardingData.guests,
         });
-      } catch (e) {
-        alert(String(e));
+      } catch (e: any) {
+        setError(e?.message ?? 'Something went wrong. Try again.');
+      } finally {
+        setSubmitting(false);
       }
     } else {
       navigation.navigate('Auth', { onboardingData });
@@ -96,9 +102,28 @@ export default function OnboardingScreen() {
         {steps[step]}
       </View>
 
-      {step > 0 && (
+      {error ? (
+        <Text className="text-red-500 text-sm text-center mx-6 mb-2">{error}</Text>
+      ) : null}
+
+      {submitting ? (
+        <View className="px-6 pb-6 items-center">
+          <ActivityIndicator size="small" />
+        </View>
+      ) : step > 0 ? (
         <TouchableOpacity onPress={back} className="px-6 pb-6">
           <Text className="text-gray-400 text-sm">← Back</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {!user && !submitting && (
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Auth', {})}
+          className="px-6 pb-8 items-center"
+        >
+          <Text className="text-gray-400 text-sm">
+            Already have an account? <Text className="text-black font-semibold">Log in</Text>
+          </Text>
         </TouchableOpacity>
       )}
     </View>

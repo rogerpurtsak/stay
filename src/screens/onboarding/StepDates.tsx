@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { RootStackParamList } from '../../../App';
 import { OnboardingData } from './OnboardingScreen';
 
 type Props = {
@@ -15,7 +12,6 @@ function toIso(date: Date): string {
 }
 
 export default function StepDates({ onNext }: Props) {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const today = new Date();
   const weekLater = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
 
@@ -69,12 +65,6 @@ export default function StepDates({ onNext }: Props) {
         <Text className="text-white font-semibold text-base">Next</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate('Auth', {})}
-        className="py-4 items-center"
-      >
-        <Text className="text-gray-400 text-sm">Already have an account? <Text className="text-black font-semibold">Log in</Text></Text>
-      </TouchableOpacity>
     </View>
   );
 }

@@ -1,6 +1,7 @@
 package com.stay.auth;
 
 import com.stay.users.UserRepository;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,13 +37,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7);
-            String userId = jwtService.parseUserId(token);
-
-            userRepository.findById(UUID.fromString(userId)).ifPresent(user -> {
-                UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(user, null, List.of());
-                SecurityContextHolder.getContext().setAuthentication(auth);
-            });
+            try {
+                String userId = jwtService.parseUserId(token);
+                userRepository.findById(UUID.fromString(userId)).ifPresent(user -> {
+                    UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(user, null, List.of());
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                });
+            } catch (JwtException | IllegalArgumentException ignored) {
+                // Invalid or expired token — continue as unauthenticated
+            }
         }
 
         filterChain.doFilter(request, response);

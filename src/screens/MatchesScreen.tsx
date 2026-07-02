@@ -7,6 +7,7 @@ import {
   Image,
   ActivityIndicator,
   Linking,
+  RefreshControl,
 } from 'react-native';
 import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -73,15 +74,25 @@ export default function MatchesScreen() {
 
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     const data = await apiClient.get<Match[]>(`/api/trips/${tripId}/matches`);
     setMatches(data);
-    setLoading(false);
   }, [tripId]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    setLoading(true);
+    setError(false);
+    load().catch(() => setError(true)).finally(() => setLoading(false));
+  }, [load]));
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await load().catch(() => {});
+    setRefreshing(false);
+  };
 
   if (loading) {
     return (
@@ -91,20 +102,38 @@ export default function MatchesScreen() {
     );
   }
 
+  if (error) {
+    return (
+      <View className="flex-1 items-center justify-center bg-white px-6">
+        <Text className="text-4xl mb-4">⚠️</Text>
+        <Text className="text-xl font-bold mb-2">Something went wrong</Text>
+        <TouchableOpacity
+          onPress={() => { setLoading(true); setError(false); load().catch(() => setError(true)).finally(() => setLoading(false)); }}
+          className="mt-4 bg-black px-8 py-3 rounded-2xl"
+        >
+          <Text className="text-white font-semibold">Try again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   const perfect = matches.filter(m => m.isPerfectMatch);
   const popular = matches.filter(m => !m.isPerfectMatch);
 
   return (
-    <ScrollView className="flex-1 bg-white">
+    <ScrollView
+      className="flex-1 bg-white"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+    >
       <View className="px-6 pt-14 pb-4 flex-row items-center gap-4">
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text className="text-gray-400 text-base">←</Text>
+          <Text className="text-gray-400 text-base">← Back</Text>
         </TouchableOpacity>
         <Text className="text-2xl font-bold">Matches</Text>
       </View>
 
       {matches.length === 0 ? (
-        <View className="flex-1 items-center justify-center px-6 pt-20">
+        <View className="items-center justify-center px-6 pt-20">
           <Text className="text-4xl mb-4">🤝</Text>
           <Text className="text-xl font-bold mb-2 text-center">No matches yet</Text>
           <Text className="text-gray-500 text-center mb-6">When 2+ members like the same stay, it'll appear here.</Text>

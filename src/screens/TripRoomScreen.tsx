@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,11 +7,14 @@ import {
   Image,
   ActivityIndicator,
   Share,
+  RefreshControl,
 } from 'react-native';
-import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
+import BottomNavBar from '../components/BottomNavBar';
 
 type TripRoomRoute = RouteProp<RootStackParamList, 'TripRoom'>;
 
@@ -53,36 +56,72 @@ export default function TripRoomScreen() {
   const [trip, setTrip] = useState<TripDetail | null>(null);
   const [memberLiked, setMemberLiked] = useState<MemberLiked[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true);
     const [tripData, likedData] = await Promise.all([
       apiClient.get<TripDetail>(`/api/trips/${tripId}`),
       apiClient.get<MemberLiked[]>(`/api/trips/${tripId}/member-liked`),
     ]);
     setTrip(tripData);
     setMemberLiked(likedData);
-    setLoading(false);
   }, [tripId]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useEffect(() => {
+    setLoading(true);
+    load().catch(() => setError(true)).finally(() => setLoading(false));
+  }, []);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await load().catch(() => {});
+    setRefreshing(false);
+  };
 
   if (loading || !trip) {
     return (
-      <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator size="large" />
+      <View className="flex-1 bg-white">
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" />
+        </View>
+        <BottomNavBar active="trips" />
+      </View>
+    );
+  }
+
+  if (error && !trip) {
+    return (
+      <View className="flex-1 bg-white">
+        <View className="flex-1 items-center justify-center px-6">
+          <Ionicons name="warning-outline" size={52} color="#D1D5DB" />
+          <Text className="text-xl font-bold mt-4 mb-2">Couldn't load trip</Text>
+          <TouchableOpacity
+            onPress={() => { setError(false); setLoading(true); load().catch(() => setError(true)).finally(() => setLoading(false)); }}
+            className="mt-4 bg-black px-8 py-3 rounded-2xl"
+          >
+            <Text className="text-white font-semibold">Try again</Text>
+          </TouchableOpacity>
+        </View>
+        <BottomNavBar active="trips" />
       </View>
     );
   }
 
   const handleShare = () =>
-    Share.share({ message: `Join my trip on Stay! Use invite code: ${trip.inviteCode}` });
+    Share.share({
+      message: `Join my trip on Stay!\n\nInvite code: ${trip.inviteCode}\n\nOpen in app: stay://join/${trip.inviteCode}`,
+    });
 
   return (
-    <ScrollView className="flex-1 bg-white">
+    <View className="flex-1 bg-white">
+    <ScrollView
+      className="flex-1"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+    >
       <View className="px-6 pt-14 pb-4 flex-row items-center gap-4">
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text className="text-gray-400 text-base">←</Text>
+          <Text className="text-gray-400 text-base">← Back</Text>
         </TouchableOpacity>
         <Text className="text-2xl font-bold">Trip Room</Text>
       </View>
@@ -201,5 +240,7 @@ export default function TripRoomScreen() {
         </TouchableOpacity>
       </View>
     </ScrollView>
+    <BottomNavBar active="trips" />
+    </View>
   );
 }

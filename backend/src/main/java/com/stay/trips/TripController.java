@@ -1,5 +1,6 @@
 package com.stay.trips;
 
+import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,7 +35,7 @@ public class TripController {
     }
 
     @PostMapping
-    public CreateTripResponse createTrip(@AuthenticationPrincipal User user, @RequestBody CreateTripRequest request) {
+    public CreateTripResponse createTrip(@AuthenticationPrincipal User user, @Valid @RequestBody CreateTripRequest request) {
         return tripService.createTrip(user, request);
     }
 

@@ -1,6 +1,7 @@
 package com.stay.activity;
 
 import com.stay.addeditems.AddedItemRepository;
+import com.stay.stays.Stay;
 import com.stay.stays.StayRepository;
 import com.stay.swipes.Swipe;
 import com.stay.swipes.SwipeRepository;
@@ -44,31 +45,37 @@ public class ActivityService {
                 events.add(new ActivityEvent("JOIN", member.getDisplayName(),
                         member.getDisplayName() + " joined the trip", member.getJoinedAt())));
 
-        // LIKE + MATCH events (single query)
+        // Batch load all stays referenced by likes
         List<Swipe> likes = swipeRepository.findByTripIdAndLikedTrue(tripId);
+        Set<UUID> stayIds = likes.stream().map(Swipe::getStayId).collect(Collectors.toSet());
+        Map<UUID, String> stayNames = stayIds.isEmpty() ? Map.of() :
+                stayRepository.findAllById(stayIds).stream()
+                        .collect(Collectors.toMap(Stay::getId, Stay::getName));
 
+        // LIKE events
         likes.forEach(swipe -> {
             String name = memberNames.getOrDefault(swipe.getUserId(), "Someone");
-            stayRepository.findById(swipe.getStayId()).ifPresent(stay ->
-                    events.add(new ActivityEvent("LIKE", name,
-                            name + " liked " + stay.getName(), swipe.getSwipedAt())));
+            String stayName = stayNames.get(swipe.getStayId());
+            if (stayName != null) {
+                events.add(new ActivityEvent("LIKE", name, name + " liked " + stayName, swipe.getSwipedAt()));
+            }
         });
 
-        // MATCH events — when stay count hits 2 the match was born (2nd swipe's timestamp)
+        // MATCH events — 2nd like timestamp marks when the match was created
         likes.stream()
                 .collect(Collectors.groupingBy(Swipe::getStayId))
                 .entrySet().stream()
                 .filter(e -> e.getValue().size() >= 2)
                 .forEach(e -> {
+                    String stayName = stayNames.get(e.getKey());
+                    if (stayName == null) return;
                     Instant matchAt = e.getValue().stream()
                             .map(Swipe::getSwipedAt)
                             .sorted()
                             .skip(1)
                             .findFirst()
                             .orElse(Instant.now());
-                    stayRepository.findById(e.getKey()).ifPresent(stay ->
-                            events.add(new ActivityEvent("MATCH", null,
-                                    "New match: " + stay.getName(), matchAt)));
+                    events.add(new ActivityEvent("MATCH", null, "New match: " + stayName, matchAt));
                 });
 
         // ADDED_ITEM events
