@@ -2,6 +2,8 @@ package com.stay.swipes;
 
 import com.stay.stays.StayRepository;
 import com.stay.stays.StayResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +13,8 @@ import java.util.UUID;
 
 @Service
 public class SwipeService {
+
+    private static final Logger log = LoggerFactory.getLogger(SwipeService.class);
 
     private final SwipeRepository swipeRepository;
     private final StayRepository stayRepository;
@@ -30,6 +34,12 @@ public class SwipeService {
         swipe.setStayId(request.stayId());
         swipe.setLiked(request.liked());
         swipeRepository.save(swipe);
+
+        if (request.liked()) {
+            log.info("event=like_made tripId={} userId={} stayId={}", tripId, userId, request.stayId());
+        } else {
+            log.info("event=swipe_made liked=false tripId={} userId={} stayId={}", tripId, userId, request.stayId());
+        }
     }
 
     @Transactional(readOnly = true)

@@ -1,23 +1,32 @@
 package com.stay.trips;
 
 import com.stay.common.ResourceNotFoundException;
+import com.stay.stays.Stay;
 import com.stay.stays.StayRepository;
 import com.stay.stays.StayResponse;
 import com.stay.tripmembers.MemberResponse;
 import com.stay.tripmembers.TripMember;
 import com.stay.tripmembers.TripMemberRepository;
+import com.stay.swipes.Swipe;
 import com.stay.swipes.SwipeRepository;
 import com.stay.users.User;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class TripService {
+
+    private static final Logger log = LoggerFactory.getLogger(TripService.class);
 
     private final TripRepository tripRepository;
     private final TripMemberRepository tripMemberRepository;
@@ -72,12 +81,18 @@ public class TripService {
         member.setDisplayName(user.getDisplayName());
         tripMemberRepository.save(member);
 
+        log.info("event=trip_created userId={} tripId={} location={}", user.getId(), saved.getId(), saved.getLocationName());
+
         return new CreateTripResponse(saved.getId(), saved.getInviteCode());
     }
 
     public JoinTripResponse joinTrip(String inviteCode, JoinTripRequest request, User currentUser) {
         Trip trip = tripRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
+
+        if (currentUser != null && tripMemberRepository.existsByTripIdAndUserId(trip.getId(), currentUser.getId())) {
+            return new JoinTripResponse(trip.getId(), trip.getInviteCode(), trip.getLocationName());
+        }
 
         TripMember member = new TripMember();
         member.setTripId(trip.getId());
@@ -94,6 +109,10 @@ public class TripService {
         }
 
         tripMemberRepository.save(member);
+
+        log.info("event=friend_joined tripId={} userId={} guest={}", trip.getId(),
+                currentUser != null ? currentUser.getId() : "n/a",
+                currentUser == null);
 
         return new JoinTripResponse(trip.getId(), trip.getInviteCode(), trip.getLocationName());
     }
@@ -128,14 +147,23 @@ public class TripService {
     @Transactional(readOnly = true)
     public List<MemberLikedResponse> getMemberLiked(UUID tripId) {
         List<TripMember> members = tripMemberRepository.findByTripId(tripId);
+
+        List<Swipe> allLikes = swipeRepository.findByTripIdAndLikedTrue(tripId);
+
+        Set<UUID> stayIds = allLikes.stream().map(Swipe::getStayId).collect(Collectors.toSet());
+        Map<UUID, StayResponse> stayMap = stayIds.isEmpty() ? Map.of() :
+                stayRepository.findAllById(stayIds).stream()
+                        .collect(Collectors.toMap(Stay::getId, StayResponse::from));
+
+        Map<UUID, List<UUID>> likesByUser = allLikes.stream()
+                .collect(Collectors.groupingBy(Swipe::getUserId,
+                        Collectors.mapping(Swipe::getStayId, Collectors.toList())));
+
         return members.stream().map(member -> {
             List<StayResponse> liked = member.getUserId() == null
                     ? List.of()
-                    : swipeRepository.findByTripIdAndUserIdAndLikedTrue(tripId, member.getUserId())
-                            .stream()
-                            .map(swipe -> stayRepository.findById(swipe.getStayId())
-                                    .map(StayResponse::from)
-                                    .orElse(null))
+                    : likesByUser.getOrDefault(member.getUserId(), List.of()).stream()
+                            .map(stayMap::get)
                             .filter(Objects::nonNull)
                             .toList();
             return new MemberLikedResponse(member.getId(), member.getDisplayName(),

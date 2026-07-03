@@ -32,8 +32,10 @@ public class StayService {
         Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
 
-        List<Stay> stays = (trip.getVibe() != null && !trip.getVibe().isBlank())
-                ? stayRepository.findByVibe(trip.getVibe())
+        String vibe = trip.getVibe();
+        boolean hasVibe = vibe != null && !vibe.isBlank() && !vibe.equals("Any");
+        List<Stay> stays = hasVibe
+                ? stayRepository.findByVibe(vibe)
                 : stayRepository.findAll();
 
         if (trip.getLatitude() != null && trip.getLongitude() != null) {

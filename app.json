@@ -3,11 +3,15 @@
     "name": "stay",
     "slug": "stay",
     "version": "1.0.0",
+    "scheme": "stay",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Used to suggest your nearest city when creating a trip."
+      }
     },
     "android": {
       "adaptiveIcon": {

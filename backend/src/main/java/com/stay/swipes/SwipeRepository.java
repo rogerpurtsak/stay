@@ -11,4 +11,5 @@ public interface SwipeRepository extends JpaRepository<Swipe, UUID> {
     List<Swipe> findByTripIdAndUserIdAndLikedTrue(UUID tripId, UUID userId);
     Optional<Swipe> findByTripIdAndUserIdAndStayId(UUID tripId, UUID userId, UUID stayId);
     boolean existsByTripIdAndUserIdAndStayId(UUID tripId, UUID userId, UUID stayId);
+    void deleteByTripIdAndUserId(UUID tripId, UUID userId);
 }

@@ -7,94 +7,43 @@ import {
   Dimensions,
   TouchableOpacity,
   Image,
-  Modal,
-  ScrollView,
-  ActivityIndicator,
   StyleSheet,
 } from 'react-native';
 import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
+import { Stay, StayDetailModal, ImageCarousel } from '../components/StayDetailModal';
+import BottomNavBar from '../components/BottomNavBar';
+
+export { Stay };
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.3;
 
 type SwipeScreenRoute = RouteProp<RootStackParamList, 'Swipe'>;
 
-type Stay = {
-  id: string;
-  name: string;
-  locationName: string;
-  priceFrom: number;
-  rating: number;
-  description: string;
-  bookingUrl: string;
-  vibeTags: string[];
-  imageUrls: string[];
-};
+function CardSkeleton() {
+  const pulse = useRef(new Animated.Value(0.5)).current;
 
-function ImageCarousel({ imageUrls }: { imageUrls: string[] }) {
-  const [index, setIndex] = useState(0);
-  const urls = imageUrls.length > 0 ? imageUrls : [''];
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.5, duration: 700, useNativeDriver: true }),
+      ])
+    ).start();
+  }, []);
 
   return (
-    <View style={styles.imageContainer}>
-      <View style={StyleSheet.absoluteFillObject}>
-        {urls[index] ? (
-          <Image source={{ uri: urls[index] }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-        ) : (
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: '#e5e7eb' }]} />
-        )}
+    <Animated.View style={[styles.card, { opacity: pulse }]}>
+      <View style={[styles.imageContainer, { backgroundColor: '#e5e7eb' }]} />
+      <View style={{ padding: 16, gap: 8 }}>
+        <View style={{ height: 18, width: '65%', backgroundColor: '#e5e7eb', borderRadius: 4 }} />
+        <View style={{ height: 13, width: '45%', backgroundColor: '#e5e7eb', borderRadius: 4 }} />
       </View>
-      <TouchableOpacity
-        style={styles.imageTapLeft}
-        onPress={() => setIndex(i => Math.max(0, i - 1))}
-        activeOpacity={1}
-      />
-      <TouchableOpacity
-        style={styles.imageTapRight}
-        onPress={() => setIndex(i => Math.min(urls.length - 1, i + 1))}
-        activeOpacity={1}
-      />
-      {urls.length > 1 && (
-        <View style={styles.dots}>
-          {urls.map((_, i) => (
-            <View key={i} style={[styles.dot, i === index && styles.dotActive]} />
-          ))}
-        </View>
-      )}
-    </View>
-  );
-}
-
-function DetailModal({ stay, onClose }: { stay: Stay; onClose: () => void }) {
-  return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'white' }}>
-        <ImageCarousel imageUrls={stay.imageUrls} />
-        <ScrollView className="px-6 pt-4">
-          <View className="flex-row justify-between items-start mb-2">
-            <Text className="text-2xl font-bold flex-1 mr-4">{stay.name}</Text>
-            <Text className="text-lg font-semibold">€{stay.priceFrom}<Text className="text-gray-400 text-sm">/night</Text></Text>
-          </View>
-          <Text className="text-gray-500 mb-3">{stay.locationName}</Text>
-          {stay.vibeTags.length > 0 && (
-            <View className="flex-row flex-wrap gap-2 mb-4">
-              {stay.vibeTags.map(tag => (
-                <View key={tag} className="bg-gray-100 px-3 py-1 rounded-full">
-                  <Text className="text-sm text-gray-600">{tag}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-          <Text className="text-gray-700 leading-6 mb-8">{stay.description}</Text>
-        </ScrollView>
-        <TouchableOpacity onPress={onClose} className="mx-6 mb-8 py-4 rounded-2xl items-center bg-black">
-          <Text className="text-white font-semibold text-base">Close</Text>
-        </TouchableOpacity>
-      </View>
-    </Modal>
+    </Animated.View>
   );
 }
 
@@ -107,6 +56,7 @@ export default function SwipeScreen() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [detailStay, setDetailStay] = useState<Stay | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const currentIndexRef = useRef(0);
   const staysRef = useRef<Stay[]>([]);
@@ -115,11 +65,23 @@ export default function SwipeScreen() {
 
   const position = useRef(new Animated.ValueXY()).current;
 
+  const fetchStays = () => {
+    setLoading(true);
+    setError(false);
+    apiClient.get<Stay[]>(`/api/trips/${tripId}/stays`)
+      .then(data => {
+        setStays(data);
+        setCurrentIndex(0);
+        data.forEach(stay => {
+          stay.imageUrls.forEach(url => { if (url) Image.prefetch(url); });
+        });
+      })
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  };
+
   useEffect(() => {
-    apiClient.get<Stay[]>(`/api/trips/${tripId}/stays`).then(data => {
-      setStays(data);
-      setLoading(false);
-    });
+    fetchStays();
   }, []);
 
   const animateSwipe = (liked: boolean) => {
@@ -146,7 +108,12 @@ export default function SwipeScreen() {
     onPanResponderRelease: (_, g) => {
       if (g.dx > SWIPE_THRESHOLD) animateSwipe(true);
       else if (g.dx < -SWIPE_THRESHOLD) animateSwipe(false);
-      else Animated.spring(position, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start();
+      else Animated.spring(position, {
+        toValue: { x: 0, y: 0 },
+        useNativeDriver: false,
+        tension: 40,
+        friction: 6,
+      }).start();
     },
   })).current;
 
@@ -170,36 +137,76 @@ export default function SwipeScreen() {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white">
-        <ActivityIndicator size="large" />
+      <View style={{ flex: 1, backgroundColor: '#F9FAFB' }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 56, paddingBottom: 8 }}>
+          <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })}>
+            <Text style={{ color: '#9CA3AF' }}>← Room</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
+          <View style={styles.cardStack}>
+            <CardSkeleton />
+          </View>
+        </View>
+        <View style={{ height: 80 }} />
+        <BottomNavBar active="swipe" />
       </View>
     );
   }
 
-  if (currentIndex >= stays.length) {
+  if (error) {
     return (
-      <View className="flex-1 items-center justify-center bg-white px-6">
-        <Text className="text-4xl mb-4">🎉</Text>
-        <Text className="text-2xl font-bold mb-2 text-center">You've seen them all!</Text>
-        <Text className="text-gray-500 text-center mb-8">Your group can now see which stays everyone liked.</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('Matches', { tripId })} className="py-4 px-8 rounded-2xl bg-black mb-3 w-full items-center">
-          <Text className="text-white font-semibold text-base">See Matches 🤝</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.navigate('Liked', { tripId })} className="py-4 px-8 rounded-2xl border border-gray-200 mb-3 w-full items-center">
-          <Text className="font-semibold text-base">My Liked Stays ❤️</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} className="py-4 px-8 w-full items-center">
-          <Text className="text-gray-400 text-base">Trip Room</Text>
-        </TouchableOpacity>
+      <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
+          <Ionicons name="warning-outline" size={52} color="#D1D5DB" />
+          <Text style={{ fontSize: 20, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>Couldn't load stays</Text>
+          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>Check your connection and try again.</Text>
+          <TouchableOpacity onPress={fetchStays} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Try again</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 12, width: '100%', alignItems: 'center' }}>
+            <Text style={{ color: '#9CA3AF', fontSize: 16 }}>Back to Trip Room</Text>
+          </TouchableOpacity>
+        </View>
+        <BottomNavBar active="swipe" />
       </View>
     );
   }
 
   if (stays.length === 0) {
     return (
-      <View className="flex-1 items-center justify-center bg-white px-6">
-        <Text className="text-2xl font-bold mb-2 text-center">No stays found</Text>
-        <Text className="text-gray-500 text-center">Try adjusting your trip's vibe or location.</Text>
+      <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
+          <Ionicons name="home-outline" size={52} color="#D1D5DB" />
+          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>No stays found nearby</Text>
+          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>Try adjusting your trip's vibe or location.</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 16, paddingHorizontal: 32, width: '100%', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 16 }}>
+            <Text style={{ fontWeight: '600', fontSize: 16 }}>Back to Trip Room</Text>
+          </TouchableOpacity>
+        </View>
+        <BottomNavBar active="swipe" />
+      </View>
+    );
+  }
+
+  if (currentIndex >= stays.length) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
+          <Ionicons name="checkmark-circle-outline" size={52} color="#D1D5DB" />
+          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>You've seen them all</Text>
+          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>Your group can now see which stays everyone liked.</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Matches', { tripId })} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>See Matches</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate('Liked', { tripId })} style={{ paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', marginBottom: 12 }}>
+            <Text style={{ fontWeight: '600', fontSize: 16 }}>My Liked Stays</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 12, width: '100%', alignItems: 'center' }}>
+            <Text style={{ color: '#9CA3AF', fontSize: 16 }}>Trip Room</Text>
+          </TouchableOpacity>
+        </View>
+        <BottomNavBar active="swipe" />
       </View>
     );
   }
@@ -236,7 +243,7 @@ export default function SwipeScreen() {
           {isTop && (
             <>
               <Animated.View style={[styles.label, styles.likeLabel, { opacity: likeOpacity }]}>
-                <Text style={styles.labelText}>LIKE ❤️</Text>
+                <Text style={styles.labelText}>LIKE</Text>
               </Animated.View>
               <Animated.View style={[styles.label, styles.passLabel, { opacity: passOpacity }]}>
                 <Text style={styles.labelText}>PASS</Text>
@@ -245,18 +252,18 @@ export default function SwipeScreen() {
           )}
 
           <View style={styles.cardInfo}>
-            <View className="flex-row justify-between items-end">
-              <View className="flex-1 mr-4">
-                <Text className="text-xl font-bold text-white">{stay.name}</Text>
-                <Text className="text-white opacity-80">{stay.locationName}</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+              <View style={{ flex: 1, marginRight: 16 }}>
+                <Text style={{ fontSize: 20, fontWeight: '700', color: '#fff' }}>{stay.name}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.8)' }}>{stay.locationName}</Text>
               </View>
-              <View className="items-end">
-                <Text className="text-white font-bold text-lg">€{stay.priceFrom}</Text>
-                <Text className="text-white opacity-70 text-xs">per night</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 18 }}>€{stay.priceFrom}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>per night</Text>
               </View>
             </View>
             {stay.rating && (
-              <Text className="text-white opacity-80 text-sm mt-1">★ {stay.rating}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: 4 }}>★ {stay.rating}</Text>
             )}
           </View>
         </Animated.View>
@@ -265,45 +272,52 @@ export default function SwipeScreen() {
   };
 
   return (
-    <View className="flex-1 bg-gray-50">
-      <View className="flex-row justify-between items-center px-6 pt-14 pb-2">
+    <View style={{ flex: 1, backgroundColor: '#F9FAFB' }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 56, paddingBottom: 8 }}>
         <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })}>
-          <Text className="text-gray-400">← Room</Text>
+          <Text style={{ color: '#9CA3AF' }}>← Room</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.navigate('Liked', { tripId })}>
-          <Text className="text-base">❤️ Liked</Text>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('Liked', { tripId })}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+        >
+          <Ionicons name="heart-outline" size={16} color="#374151" />
+          <Text style={{ fontSize: 14, fontWeight: '500', color: '#374151' }}>Liked</Text>
         </TouchableOpacity>
       </View>
-      <View className="flex-1 items-center justify-center px-4">
+
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
         <View style={styles.cardStack}>
           {renderCards()}
         </View>
       </View>
 
-      <View className="flex-row justify-between items-center px-10 pb-10 pt-4">
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 40, paddingBottom: 16, paddingTop: 8 }}>
         <TouchableOpacity
           onPress={() => animateSwipe(false)}
-          className="w-16 h-16 rounded-full bg-white items-center justify-center shadow-sm border border-gray-100"
+          style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#F3F4F6' }}
         >
-          <Text className="text-2xl">✕</Text>
+          <Ionicons name="close" size={28} color="#374151" />
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => setDetailStay(stays[currentIndex])}
-          className="w-12 h-12 rounded-full bg-white items-center justify-center shadow-sm border border-gray-100"
+          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#F3F4F6' }}
         >
-          <Text className="text-lg">ℹ️</Text>
+          <Ionicons name="information-circle-outline" size={22} color="#374151" />
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => animateSwipe(true)}
-          className="w-16 h-16 rounded-full bg-black items-center justify-center shadow-sm"
+          style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}
         >
-          <Text className="text-2xl">❤️</Text>
+          <Ionicons name="heart" size={28} color="#fff" />
         </TouchableOpacity>
       </View>
 
-      {detailStay && <DetailModal stay={detailStay} onClose={() => setDetailStay(null)} />}
+      <BottomNavBar active="swipe" />
+
+      {detailStay && <StayDetailModal stay={detailStay} onClose={() => setDetailStay(null)} />}
     </View>
   );
 }
@@ -311,7 +325,7 @@ export default function SwipeScreen() {
 const styles = StyleSheet.create({
   cardStack: {
     width: SCREEN_WIDTH - 32,
-    height: SCREEN_WIDTH * 1.35,
+    height: SCREEN_WIDTH * 1.25,
   },
   card: {
     position: 'absolute',
@@ -330,36 +344,6 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '75%',
     position: 'relative',
-  },
-  imageTapLeft: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: '40%',
-  },
-  imageTapRight: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: '40%',
-  },
-  dots: {
-    position: 'absolute',
-    bottom: 8,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    gap: 4,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.5)',
-  },
-  dotActive: {
-    backgroundColor: 'white',
   },
   cardInfo: {
     position: 'absolute',
