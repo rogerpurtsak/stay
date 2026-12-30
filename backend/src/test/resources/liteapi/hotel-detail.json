@@ -1,0 +1,15 @@
+{
+  "data": {
+    "id": "lp2002", "name": "Fallback Hotel Two",
+    "hotelDescription": "<p>Quiet hotel.</p><p>Free parking.</p>",
+    "hotelImages": [
+      {"url": "https://img.example/lp2002/b.jpg", "urlHd": "https://img.example/lp2002/b-hd.jpg", "order": 2, "defaultImage": false},
+      {"url": "https://img.example/lp2002/a.jpg", "urlHd": "https://img.example/lp2002/a-hd.jpg", "order": 1, "defaultImage": true},
+      {"url": "http://img.example/lp2002/insecure.jpg", "order": 3}
+    ],
+    "main_photo": "https://img.example/lp2002/main.jpg",
+    "address": "2 Test Avenue", "city": "Testville", "country": "es",
+    "starRating": 4, "rating": 4.6, "reviewCount": 55,
+    "location": {"latitude": 28.12, "longitude": -16.74}
+  }
+}

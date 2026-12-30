@@ -13,17 +13,12 @@ import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navig
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
+import { Stay } from '../stays/types';
+import { StayPrice } from '../components/StayPrice';
+import { canBook } from '../stays/format';
 
 type MatchesRoute = RouteProp<RootStackParamList, 'Matches'>;
 
-type Stay = {
-  id: string;
-  name: string;
-  locationName: string;
-  priceFrom: number;
-  bookingUrl: string;
-  imageUrls: string[];
-};
 
 type Match = {
   stay: Stay;
@@ -37,7 +32,7 @@ function MatchCard({ match }: { match: Match }) {
   const { stay, likedCount, memberCount, isPerfectMatch } = match;
   return (
     <TouchableOpacity
-      onPress={() => stay.bookingUrl && Linking.openURL(stay.bookingUrl)}
+      onPress={() => canBook(stay) && stay.bookingUrl && Linking.openURL(stay.bookingUrl)}
       activeOpacity={0.85}
       className="flex-row bg-gray-50 rounded-2xl mb-3 overflow-hidden"
     >
@@ -50,7 +45,7 @@ function MatchCard({ match }: { match: Match }) {
         <View>
           <Text className="font-bold text-base mb-1" numberOfLines={1}>{stay.name}</Text>
           <Text className="text-gray-500 text-sm" numberOfLines={1}>{stay.locationName}</Text>
-          <Text className="text-sm mt-1">€{stay.priceFrom}<Text className="text-gray-400 text-xs">/night</Text></Text>
+          <View className="mt-1"><StayPrice stay={stay} /></View>
         </View>
         <View className="flex-row items-center gap-2 mt-2">
           <View className={`px-2 py-1 rounded-full ${isPerfectMatch ? 'bg-black' : 'bg-gray-100'}`}>

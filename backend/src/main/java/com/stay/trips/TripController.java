@@ -30,8 +30,8 @@ public class TripController {
     }
 
     @GetMapping("/{tripId}/member-liked")
-    public List<MemberLikedResponse> getMemberLiked(@PathVariable UUID tripId) {
-        return tripService.getMemberLiked(tripId);
+    public List<MemberLikedResponse> getMemberLiked(@PathVariable UUID tripId, @AuthenticationPrincipal User user) {
+        return tripService.getMemberLiked(tripId, user);
     }
 
     @PostMapping

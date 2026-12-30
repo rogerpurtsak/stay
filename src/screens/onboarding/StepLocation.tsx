@@ -11,7 +11,11 @@ type Props = {
 type Suggestion = {
   placeId: string;
   label: string;
+  latitude: number;
+  longitude: number;
 };
+
+type Place = { label: string; latitude: number; longitude: number };
 
 function formatPlace(result: any): string {
   const addr = result.address ?? {};
@@ -28,6 +32,7 @@ const NOMINATIM_HEADERS = {
 export default function StepLocation({ onNext }: Props) {
   const [query, setQuery] = useState('');
   const [committed, setCommitted] = useState('');
+  const [place, setPlace] = useState<Place | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -50,9 +55,13 @@ export default function StepLocation({ onNext }: Props) {
         const results: Suggestion[] = [];
         for (const r of data) {
           const label = formatPlace(r);
+          const latitude = Number(r.lat);
+          const longitude = Number(r.lon);
+          // a suggestion without usable coordinates cannot be searched, so it is not offered
+          if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
           if (!seen.has(label)) {
             seen.add(label);
-            results.push({ placeId: String(r.place_id), label });
+            results.push({ placeId: String(r.place_id), label, latitude, longitude });
           }
         }
         setSuggestions(results);
@@ -65,9 +74,10 @@ export default function StepLocation({ onNext }: Props) {
     return () => clearTimeout(timer);
   }, [query, committed]);
 
-  const select = (label: string) => {
-    setQuery(label);
-    setCommitted(label);
+  const select = (p: Place) => {
+    setQuery(p.label);
+    setCommitted(p.label);
+    setPlace(p);
     setSuggestions([]);
   };
 
@@ -83,19 +93,19 @@ export default function StepLocation({ onNext }: Props) {
       );
       const data = await res.json();
       const label = formatPlace(data);
-      select(label);
+      select({ label, latitude: pos.coords.latitude, longitude: pos.coords.longitude });
     } catch {
     } finally {
       setLocating(false);
     }
   };
 
-  const canProceed = committed.trim().length > 0;
+  const canProceed = committed.trim().length > 0 && place !== null;
 
   return (
     <View className="flex-1">
       <Text className="text-3xl font-bold mb-2">Where to?</Text>
-      <Text className="text-gray-500 mb-6">Search for a city or region</Text>
+      <Text className="text-gray-500 mb-6">Search for a city or region and pick it from the list</Text>
 
       <TouchableOpacity
         onPress={handleUseLocation}
@@ -114,14 +124,14 @@ export default function StepLocation({ onNext }: Props) {
             className="flex-1 py-3 text-base"
             placeholder="e.g. Tallinn, Barcelona..."
             value={query}
-            onChangeText={text => { setQuery(text); setCommitted(''); }}
+            onChangeText={text => { setQuery(text); setCommitted(''); setPlace(null); }}
             autoCapitalize="words"
             autoCorrect={false}
           />
           {searching
             ? <ActivityIndicator size="small" color="#9CA3AF" />
             : query.length > 0
-              ? <TouchableOpacity onPress={() => { setQuery(''); setCommitted(''); setSuggestions([]); }}>
+              ? <TouchableOpacity onPress={() => { setQuery(''); setCommitted(''); setPlace(null); setSuggestions([]); }}>
                   <Ionicons name="close-circle" size={18} color="#9CA3AF" />
                 </TouchableOpacity>
               : null}
@@ -132,7 +142,7 @@ export default function StepLocation({ onNext }: Props) {
             {suggestions.map((s, i) => (
               <TouchableOpacity
                 key={s.placeId}
-                onPress={() => select(s.label)}
+                onPress={() => select({ label: s.label, latitude: s.latitude, longitude: s.longitude })}
                 className={`px-4 py-3 flex-row items-center gap-3 ${i > 0 ? 'border-t border-gray-50' : ''}`}
                 activeOpacity={0.7}
               >
@@ -147,7 +157,7 @@ export default function StepLocation({ onNext }: Props) {
       <View className="flex-1" />
 
       <TouchableOpacity
-        onPress={() => onNext({ location: committed.trim() })}
+        onPress={() => place && onNext({ location: committed.trim(), latitude: place.latitude, longitude: place.longitude })}
         disabled={!canProceed}
         className={`py-4 rounded-2xl items-center ${canProceed ? 'bg-black' : 'bg-gray-200'}`}
       >

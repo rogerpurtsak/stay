@@ -23,7 +23,7 @@ public class LikedController {
     public List<StayResponse> getLiked(
             @PathVariable UUID tripId,
             @AuthenticationPrincipal User user) {
-        return swipeService.getLikedStays(tripId, user.getId());
+        return swipeService.getLikedStays(tripId, user);
     }
 
     @DeleteMapping("/{stayId}")
@@ -32,6 +32,6 @@ public class LikedController {
             @PathVariable UUID tripId,
             @PathVariable UUID stayId,
             @AuthenticationPrincipal User user) {
-        swipeService.unlike(tripId, user.getId(), stayId);
+        swipeService.unlike(tripId, user, stayId);
     }
 }

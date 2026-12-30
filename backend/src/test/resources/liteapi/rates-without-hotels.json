@@ -1,0 +1,15 @@
+{
+  "data": [
+    {"hotelId": "lp2001", "roomTypes": [{
+      "offerId": "TEST-OFFER-X",
+      "rates": [{"occupancyNumber": 1, "maxOccupancy": 4, "retailRate": {"total": [{"amount": 300, "currency": "EUR"}]}}],
+      "offerRetailRate": {"amount": 300, "currency": "EUR"}
+    }]},
+    {"hotelId": "lp2002", "roomTypes": [{
+      "offerId": "TEST-OFFER-Y",
+      "rates": [{"occupancyNumber": 1, "maxOccupancy": 4, "retailRate": {"total": [{"amount": 480, "currency": "EUR"}]}}],
+      "offerRetailRate": {"amount": 480, "currency": "EUR"}
+    }]}
+  ],
+  "sandbox": true
+}

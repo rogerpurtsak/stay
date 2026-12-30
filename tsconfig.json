@@ -3,7 +3,8 @@
   "compilerOptions": {
     "strict": true,
     "moduleResolution": "bundler",
-    "ignoreDeprecations": "5.0"
+    "ignoreDeprecations": "5.0",
+    "types": ["jest"]
   },
   "include": [
     "**/*.ts",

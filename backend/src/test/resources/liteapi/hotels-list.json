@@ -1,0 +1,8 @@
+{
+  "data": [
+    {"id": "lp2001", "name": "Fallback Hotel One", "hotelDescription": "<p><strong>Sea</strong> view &amp; pool.</p>",
+     "main_photo": "https://img.example/lp2001/main.jpg", "city": "Testville", "country": "es",
+     "latitude": 28.1, "longitude": -16.7, "rating": 4.1, "stars": 3, "reviewCount": 10}
+  ],
+  "total": 1
+}

@@ -15,6 +15,8 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
 import { Stay, StayDetailModal } from '../components/StayDetailModal';
+import { StayPrice } from '../components/StayPrice';
+import { canBook } from '../stays/format';
 
 type LikedRoute = RouteProp<RootStackParamList, 'Liked'>;
 
@@ -117,15 +119,17 @@ export default function LikedScreen() {
                   <View>
                     <Text className="font-bold text-base mb-1" numberOfLines={1}>{stay.name}</Text>
                     <Text className="text-gray-500 text-sm" numberOfLines={1}>{stay.locationName}</Text>
-                    <Text className="text-sm mt-1">€{stay.priceFrom}<Text className="text-gray-400"> /night</Text></Text>
+                    <View className="mt-1"><StayPrice stay={stay} /></View>
                   </View>
                   <View className="flex-row gap-2 mt-3">
-                    <TouchableOpacity
-                      onPress={() => Linking.openURL(stay.bookingUrl)}
-                      className="flex-1 py-2 rounded-xl bg-black items-center"
-                    >
-                      <Text className="text-white text-xs font-semibold">Book</Text>
-                    </TouchableOpacity>
+                    {canBook(stay) && (
+                      <TouchableOpacity
+                        onPress={() => stay.bookingUrl && Linking.openURL(stay.bookingUrl)}
+                        className="flex-1 py-2 rounded-xl bg-black items-center"
+                      >
+                        <Text className="text-white text-xs font-semibold">Book</Text>
+                      </TouchableOpacity>
+                    )}
                     <TouchableOpacity
                       onPress={() => handleRemove(stay.id)}
                       className="px-3 py-2 rounded-xl border border-gray-200 items-center"
@@ -141,7 +145,7 @@ export default function LikedScreen() {
         )}
       </ScrollView>
 
-      {detailStay && <StayDetailModal stay={detailStay} onClose={() => setDetailStay(null)} showBookButton />}
+      {detailStay && <StayDetailModal stay={detailStay} tripId={tripId} onClose={() => setDetailStay(null)} showBookButton />}
     </View>
   );
 }

@@ -2,7 +2,7 @@ import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
 import { RootStackParamList } from '../../App';
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput } from 'react-native';
-import { OnboardingData } from './onboarding/OnboardingScreen';
+import { OnboardingData, tripRequestBody } from './onboarding/OnboardingScreen';
 import { apiClient } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -24,14 +24,7 @@ async function afterAuth(
     const trip = await apiClient.post<JoinResponse>(`/api/trips/${joinInviteCode}/join`, {});
     navigation.replace('TripRoom', { tripId: trip.tripId });
   } else if (onboardingData) {
-    const trip = await apiClient.post<{ tripId: string; inviteCode: string }>('/api/trips', {
-      locationName: onboardingData.location,
-      radiusKm: onboardingData.radiusKm,
-      guests: onboardingData.guests,
-      vibe: onboardingData.vibe,
-      startDate: onboardingData.startDate,
-      endDate: onboardingData.endDate,
-    });
+    const trip = await apiClient.post<{ tripId: string; inviteCode: string }>('/api/trips', tripRequestBody(onboardingData));
     navigation.replace('TripLanding', {
       tripId: trip.tripId,
       inviteCode: trip.inviteCode,

@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   Animated,
@@ -13,8 +14,12 @@ import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList } from '../../App';
-import { apiClient } from '../api/client';
 import { Stay, StayDetailModal, ImageCarousel } from '../components/StayDetailModal';
+import { StayPrice } from '../components/StayPrice';
+import { apiClient } from '../api/client';
+import { createSwipeSubmitter } from '../stays/swipeSubmitter';
+import { describeDeckError, DeckErrorView } from '../stays/deckErrors';
+import { hasExpiredQuotes, ratingLabel } from '../stays/format';
 import BottomNavBar from '../components/BottomNavBar';
 
 export { Stay };
@@ -47,73 +52,114 @@ function CardSkeleton() {
   );
 }
 
+const PREFETCH_AHEAD = 3;
+
+function prefetchImages(stays: Stay[], from: number) {
+  // Only the next few cards, first photo each; a failed prefetch must never surface as an error.
+  stays.slice(from, from + PREFETCH_AHEAD).forEach(stay => {
+    const url = stay.imageUrls[0];
+    if (url) Image.prefetch(url).catch(() => {});
+  });
+}
+
 export default function SwipeScreen() {
   const route = useRoute<SwipeScreenRoute>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { tripId } = route.params;
 
   const [stays, setStays] = useState<Stay[]>([]);
+  const [totalCandidates, setTotalCandidates] = useState(0);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [detailStay, setDetailStay] = useState<Stay | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<DeckErrorView | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [voteError, setVoteError] = useState<string | null>(null);
 
   const currentIndexRef = useRef(0);
   const staysRef = useRef<Stay[]>([]);
+  const savingRef = useRef(false);
   currentIndexRef.current = currentIndex;
   staysRef.current = stays;
 
   const position = useRef(new Animated.ValueXY()).current;
 
-  const fetchStays = () => {
-    setLoading(true);
-    setError(false);
-    apiClient.get<Stay[]>(`/api/trips/${tripId}/stays`)
-      .then(data => {
-        setStays(data);
-        setCurrentIndex(0);
-        data.forEach(stay => {
-          stay.imageUrls.forEach(url => { if (url) Image.prefetch(url).catch(() => {}); });
-        });
-      })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
+  const applyDeck = (data: Stay[], total: number) => {
+    setStays(data);
+    setTotalCandidates(total);
+    setCurrentIndex(0);
+    prefetchImages(data, 0);
+  };
+
+  const loadDeck = async (mode: 'load' | 'refresh') => {
+    if (mode === 'load') setLoading(true); else setRefreshing(true);
+    setError(null);
+    setVoteError(null);
+    try {
+      const path = `/api/trips/${tripId}/stays${mode === 'refresh' ? '/refresh' : ''}`;
+      const { data, headers } = mode === 'refresh'
+        ? await apiClient.postWithMeta<Stay[]>(path)
+        : await apiClient.getWithMeta<Stay[]>(path);
+      const total = Number(headers.get('X-Deck-Total'));
+      applyDeck(data, Number.isFinite(total) ? total : data.length);
+    } catch (e) {
+      setError(describeDeckError(e));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   };
 
   useEffect(() => {
-    fetchStays();
+    loadDeck('load');
   }, []);
 
+  // The vote is saved first; the card only advances once the server confirmed it.
+  const submitter = useRef(createSwipeSubmitter({
+    post: (stayId, liked) => apiClient.post(`/api/trips/${tripId}/swipes`, { stayId, liked }),
+    onConfirmed: () => {},
+    onFailed: () => {},
+  })).current;
+
+  const springBack = () =>
+    Animated.spring(position, { toValue: { x: 0, y: 0 }, useNativeDriver: false, tension: 40, friction: 6 }).start();
+
   const animateSwipe = (liked: boolean) => {
+    if (savingRef.current) return;                 // block overlapping gestures/buttons while a vote is saving
+    const stay = staysRef.current[currentIndexRef.current];
+    if (!stay) return;
+
+    savingRef.current = true;
+    setSaving(true);
+    setVoteError(null);
+
     const toX = liked ? SCREEN_WIDTH + 100 : -(SCREEN_WIDTH + 100);
-    Animated.timing(position, {
-      toValue: { x: toX, y: 0 },
-      duration: 250,
-      useNativeDriver: false,
-    }).start(async () => {
-      const stay = staysRef.current[currentIndexRef.current];
-      if (stay) {
-        try {
-          await apiClient.post(`/api/trips/${tripId}/swipes`, { stayId: stay.id, liked });
-        } catch {}
+    Animated.timing(position, { toValue: { x: toX, y: 0 }, duration: 250, useNativeDriver: false }).start(async () => {
+      const ok = await submitter.submit(stay.id, liked);
+      if (ok) {
+        position.setValue({ x: 0, y: 0 });
+        const next = currentIndexRef.current + 1;
+        prefetchImages(staysRef.current, next + 1);
+        setCurrentIndex(next);
+      } else {
+        // not saved: bring the card back and let the user try again; nothing advanced
+        springBack();
+        setVoteError('Couldn’t save your vote. Check your connection and try again.');
       }
-      position.setValue({ x: 0, y: 0 });
-      setCurrentIndex(i => i + 1);
+      savingRef.current = false;
+      setSaving(false);
     });
   };
 
   const panResponder = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8,
+    onMoveShouldSetPanResponder: (_, g) => !savingRef.current && Math.abs(g.dx) > 8,
     onPanResponderMove: (_, g) => position.setValue({ x: g.dx, y: g.dy * 0.3 }),
     onPanResponderRelease: (_, g) => {
+      if (savingRef.current) { springBack(); return; }
       if (g.dx > SWIPE_THRESHOLD) animateSwipe(true);
       else if (g.dx < -SWIPE_THRESHOLD) animateSwipe(false);
-      else Animated.spring(position, {
-        toValue: { x: 0, y: 0 },
-        useNativeDriver: false,
-        tension: 40,
-        friction: 6,
-      }).start();
+      else springBack();
     },
   })).current;
 
@@ -159,11 +205,13 @@ export default function SwipeScreen() {
       <View style={{ flex: 1, backgroundColor: '#fff' }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
           <Ionicons name="warning-outline" size={52} color="#D1D5DB" />
-          <Text style={{ fontSize: 20, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>Couldn't load stays</Text>
-          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>Check your connection and try again.</Text>
-          <TouchableOpacity onPress={fetchStays} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
-            <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Try again</Text>
-          </TouchableOpacity>
+          <Text style={{ fontSize: 20, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>{error.title}</Text>
+          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>{error.message}</Text>
+          {error.retryable && (
+            <TouchableOpacity onPress={() => loadDeck('load')} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Try again</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 12, width: '100%', alignItems: 'center' }}>
             <Text style={{ color: '#9CA3AF', fontSize: 16 }}>Back to Trip Room</Text>
           </TouchableOpacity>
@@ -173,13 +221,18 @@ export default function SwipeScreen() {
     );
   }
 
-  if (stays.length === 0) {
+  if (stays.length === 0 && totalCandidates === 0) {
     return (
       <View style={{ flex: 1, backgroundColor: '#fff' }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
           <Ionicons name="home-outline" size={52} color="#D1D5DB" />
-          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>No stays found nearby</Text>
-          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>Try adjusting your trip's vibe or location.</Text>
+          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>No available properties</Text>
+          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>
+            Nothing is available for your dates, party size and area right now. Check again later, or create a trip with different dates or a wider radius.
+          </Text>
+          <TouchableOpacity onPress={() => loadDeck('refresh')} disabled={refreshing} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12, opacity: refreshing ? 0.6 : 1 }}>
+            {refreshing ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Search again</Text>}
+          </TouchableOpacity>
           <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 16, paddingHorizontal: 32, width: '100%', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 16 }}>
             <Text style={{ fontWeight: '600', fontSize: 16 }}>Back to Trip Room</Text>
           </TouchableOpacity>
@@ -189,7 +242,7 @@ export default function SwipeScreen() {
     );
   }
 
-  if (currentIndex >= stays.length) {
+  if (currentIndex >= stays.length) {   // every card in the shared deck has been voted on
     return (
       <View style={{ flex: 1, backgroundColor: '#fff' }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
@@ -201,6 +254,9 @@ export default function SwipeScreen() {
           </TouchableOpacity>
           <TouchableOpacity onPress={() => navigation.navigate('Liked', { tripId })} style={{ paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', marginBottom: 12 }}>
             <Text style={{ fontWeight: '600', fontSize: 16 }}>My Liked Stays</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => loadDeck('refresh')} disabled={refreshing} style={{ paddingVertical: 12, width: '100%', alignItems: 'center' }}>
+            {refreshing ? <ActivityIndicator /> : <Text style={{ color: '#374151', fontSize: 16 }}>Look for more stays</Text>}
           </TouchableOpacity>
           <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 12, width: '100%', alignItems: 'center' }}>
             <Text style={{ color: '#9CA3AF', fontSize: 16 }}>Trip Room</Text>
@@ -255,15 +311,12 @@ export default function SwipeScreen() {
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
               <View style={{ flex: 1, marginRight: 16 }}>
                 <Text style={{ fontSize: 20, fontWeight: '700', color: '#fff' }}>{stay.name}</Text>
-                <Text style={{ color: 'rgba(255,255,255,0.8)' }}>{stay.locationName}</Text>
+                {stay.locationName ? <Text style={{ color: 'rgba(255,255,255,0.8)' }}>{stay.locationName}</Text> : null}
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 18 }}>€{stay.priceFrom}</Text>
-                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12 }}>per night</Text>
-              </View>
+              <StayPrice stay={stay} light align="right" />
             </View>
-            {stay.rating && (
-              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: 4 }}>★ {stay.rating}</Text>
+            {ratingLabel(stay) && (
+              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: 4 }}>{ratingLabel(stay)}</Text>
             )}
           </View>
         </Animated.View>
@@ -286,6 +339,22 @@ export default function SwipeScreen() {
         </TouchableOpacity>
       </View>
 
+      {hasExpiredQuotes(stays.slice(currentIndex, currentIndex + 3)) && (
+        <TouchableOpacity
+          onPress={() => loadDeck('refresh')}
+          disabled={refreshing}
+          style={{ marginHorizontal: 24, marginBottom: 4, backgroundColor: '#FEF3C7', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        >
+          <Text style={{ color: '#92400E', fontSize: 13, flex: 1 }}>Prices are out of date.</Text>
+          {refreshing ? <ActivityIndicator size="small" /> : <Text style={{ color: '#92400E', fontWeight: '700', fontSize: 13 }}>Refresh prices</Text>}
+        </TouchableOpacity>
+      )}
+      {voteError && (
+        <View style={{ marginHorizontal: 24, marginBottom: 4, backgroundColor: '#FEE2E2', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 }}>
+          <Text style={{ color: '#991B1B', fontSize: 13 }}>{voteError}</Text>
+        </View>
+      )}
+
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
         <View style={styles.cardStack}>
           {renderCards()}
@@ -295,7 +364,8 @@ export default function SwipeScreen() {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 40, paddingBottom: 16, paddingTop: 8 }}>
         <TouchableOpacity
           onPress={() => animateSwipe(false)}
-          style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#F3F4F6' }}
+          disabled={saving}
+          style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#F3F4F6', opacity: saving ? 0.5 : 1 }}
         >
           <Ionicons name="close" size={28} color="#374151" />
         </TouchableOpacity>
@@ -309,7 +379,8 @@ export default function SwipeScreen() {
 
         <TouchableOpacity
           onPress={() => animateSwipe(true)}
-          style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}
+          disabled={saving}
+          style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', opacity: saving ? 0.5 : 1 }}
         >
           <Ionicons name="heart" size={28} color="#fff" />
         </TouchableOpacity>
@@ -317,7 +388,7 @@ export default function SwipeScreen() {
 
       <BottomNavBar active="swipe" />
 
-      {detailStay && <StayDetailModal stay={detailStay} onClose={() => setDetailStay(null)} />}
+      {detailStay && <StayDetailModal stay={detailStay} tripId={tripId} onClose={() => setDetailStay(null)} />}
     </View>
   );
 }

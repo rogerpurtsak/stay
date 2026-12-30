@@ -1,9 +1,8 @@
 package com.stay.trips;
 
 import com.stay.common.ResourceNotFoundException;
-import com.stay.stays.Stay;
-import com.stay.stays.StayRepository;
 import com.stay.stays.StayResponse;
+import com.stay.stays.StayViewService;
 import com.stay.tripmembers.MemberResponse;
 import com.stay.tripmembers.TripMember;
 import com.stay.tripmembers.TripMemberRepository;
@@ -31,16 +30,22 @@ public class TripService {
     private final TripRepository tripRepository;
     private final TripMemberRepository tripMemberRepository;
     private final SwipeRepository swipeRepository;
-    private final StayRepository stayRepository;
+    private final StayViewService stayView;
+    private final TripValidator tripValidator;
+    private final TripAccessService access;
 
     public TripService(TripRepository tripRepository,
                        TripMemberRepository tripMemberRepository,
                        SwipeRepository swipeRepository,
-                       StayRepository stayRepository) {
+                       StayViewService stayView,
+                       TripValidator tripValidator,
+                       TripAccessService access) {
         this.tripRepository = tripRepository;
         this.tripMemberRepository = tripMemberRepository;
         this.swipeRepository = swipeRepository;
-        this.stayRepository = stayRepository;
+        this.stayView = stayView;
+        this.tripValidator = tripValidator;
+        this.access = access;
     }
 
     public Trip getById(UUID id) {
@@ -61,10 +66,14 @@ public class TripService {
         return code;
     }
 
+    @Transactional
     public CreateTripResponse createTrip(User user, CreateTripRequest request) {
+        tripValidator.validate(request);
         String inviteCode = generateInviteCode();
         Trip trip = new Trip();
         trip.setLocationName(request.locationName());
+        trip.setLatitude(request.latitude());
+        trip.setLongitude(request.longitude());
         trip.setRadiusKm(request.radiusKm());
         trip.setGuests(request.guests());
         trip.setVibe(request.vibe());
@@ -145,15 +154,15 @@ public class TripService {
     }
 
     @Transactional(readOnly = true)
-    public List<MemberLikedResponse> getMemberLiked(UUID tripId) {
+    public List<MemberLikedResponse> getMemberLiked(UUID tripId, User viewer) {
+        Trip trip = access.requireMember(tripId, viewer);
         List<TripMember> members = tripMemberRepository.findByTripId(tripId);
 
         List<Swipe> allLikes = swipeRepository.findByTripIdAndLikedTrue(tripId);
 
-        Set<UUID> stayIds = allLikes.stream().map(Swipe::getStayId).collect(Collectors.toSet());
-        Map<UUID, StayResponse> stayMap = stayIds.isEmpty() ? Map.of() :
-                stayRepository.findAllById(stayIds).stream()
-                        .collect(Collectors.toMap(Stay::getId, StayResponse::from));
+        List<UUID> stayIds = allLikes.stream().map(Swipe::getStayId).distinct().toList();
+        Map<UUID, StayResponse> stayMap = stayView.forIds(trip, stayIds).stream()
+                .collect(Collectors.toMap(StayResponse::id, s -> s));
 
         Map<UUID, List<UUID>> likesByUser = allLikes.stream()
                 .collect(Collectors.groupingBy(Swipe::getUserId,

@@ -45,7 +45,7 @@ export default function StepDates({ onNext }: Props) {
         value={picking === 'start' ? startDate : endDate}
         mode="date"
         display="spinner"
-        minimumDate={picking === 'end' ? startDate : today}
+        minimumDate={picking === 'end' ? new Date(startDate.getTime() + 24 * 60 * 60 * 1000) : today}
         onChange={(_, date) => {
           if (!date) return;
           if (picking === 'start') {

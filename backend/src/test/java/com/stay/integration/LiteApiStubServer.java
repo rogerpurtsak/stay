@@ -1,0 +1,126 @@
+package com.stay.integration;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+
+/**
+ * Loopback stand-in for LiteAPI used by integration tests (the app only sends its key to loopback when
+ * LITEAPI_BASE_URL is overridden). Responses are synthetic and generated per request.
+ */
+final class LiteApiStubServer {
+
+    private static final ObjectMapper M = new ObjectMapper();
+
+    record Hotel(String id, String name, double lat, double lon, double nightly) {}
+
+    final HttpServer server;
+    final int port;
+    final List<String> requests = new CopyOnWriteArrayList<>();       // "METHOD path"
+    final List<JsonNode> rateBodies = new CopyOnWriteArrayList<>();
+    final AtomicInteger rateCalls = new AtomicInteger();
+    volatile int forcedStatus = 0;                                      // e.g. 401 for every request
+    volatile boolean noAvailability = false;
+    volatile List<Hotel> hotels = List.of();
+    volatile long delayMs = 0;
+    volatile Function<JsonNode, Double> priceFactor = body -> 1.0;      // lets tests make price depend on the dates
+    final Set<String> seenKeys = Collections.synchronizedSet(new HashSet<>());
+
+    LiteApiStubServer() {
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        port = server.getAddress().getPort();
+        server.createContext("/v3.0", this::handle);
+        server.start();
+    }
+
+    String baseUrl() {
+        return "http://127.0.0.1:" + port + "/v3.0";
+    }
+
+    void reset() {
+        requests.clear();
+        rateBodies.clear();
+        rateCalls.set(0);
+        forcedStatus = 0;
+        noAvailability = false;
+        delayMs = 0;
+        priceFactor = body -> 1.0;
+        hotels = List.of();
+    }
+
+    private void handle(HttpExchange ex) throws IOException {
+        String key = ex.getRequestHeaders().getFirst("X-API-Key");
+        if (key != null) seenKeys.add(key);
+        String path = ex.getRequestURI().getPath();
+        requests.add(ex.getRequestMethod() + " " + path);
+        byte[] in = ex.getRequestBody().readAllBytes();
+        try {
+            if (delayMs > 0) Thread.sleep(delayMs);
+        } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+
+        if (forcedStatus != 0) {
+            respond(ex, forcedStatus, "{\"error\":{\"code\":" + forcedStatus + ",\"message\":\"stub\"}}");
+            return;
+        }
+        if (path.endsWith("/hotels/rates")) {
+            rateCalls.incrementAndGet();
+            JsonNode body = M.readTree(in);
+            rateBodies.add(body);
+            if (noAvailability) {
+                respond(ex, 200, "{\"error\":{\"code\":2001,\"message\":\"no availability found\"}}");
+                return;
+            }
+            respond(ex, 200, ratesJson(body));
+        } else {
+            respond(ex, 404, "{\"error\":{\"code\":404,\"message\":\"stub: unexpected endpoint\"}}");
+        }
+    }
+
+    private String ratesJson(JsonNode body) throws IOException {
+        long nights = java.time.temporal.ChronoUnit.DAYS.between(
+                java.time.LocalDate.parse(body.get("checkin").asText()), java.time.LocalDate.parse(body.get("checkout").asText()));
+        double factor = priceFactor.apply(body);
+        var data = M.createArrayNode();
+        var meta = M.createArrayNode();
+        for (Hotel h : hotels) {
+            double total = Math.round(h.nightly() * nights * factor * 100) / 100.0;
+            var d = data.addObject();
+            d.put("hotelId", h.id());
+            var rt = d.putArray("roomTypes").addObject();
+            rt.put("offerId", "TEMP-" + UUID.randomUUID());
+            rt.putObject("offerRetailRate").put("amount", total).put("currency", "EUR");
+            var rate = rt.putArray("rates").addObject();
+            rate.put("occupancyNumber", 1).put("maxOccupancy", 10);
+            rate.putObject("retailRate").putArray("total").addObject().put("amount", total).put("currency", "EUR");
+            var m = meta.addObject();
+            m.put("id", h.id()).put("name", h.name()).put("latitude", h.lat()).put("longitude", h.lon());
+            m.put("main_photo", "https://img.example/" + h.id() + ".jpg").put("rating", 4.2).put("review_count", 33);
+            m.put("city_name", "Testville").put("country_code", "es");
+        }
+        var root = M.createObjectNode();
+        root.set("data", data);
+        root.set("hotels", meta);
+        root.put("sandbox", true);
+        return M.writeValueAsString(root);
+    }
+
+    private static void respond(HttpExchange ex, int status, String body) throws IOException {
+        byte[] out = body.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().add("Content-Type", "application/json");
+        ex.sendResponseHeaders(status, out.length);
+        try (var os = ex.getResponseBody()) { os.write(out); }
+    }
+}

@@ -23,6 +23,6 @@ public class SwipeController {
             @PathVariable UUID tripId,
             @AuthenticationPrincipal User user,
             @RequestBody SwipeRequest request) {
-        swipeService.createSwipe(tripId, user.getId(), request);
+        swipeService.createSwipe(tripId, user, request);
     }
 }
