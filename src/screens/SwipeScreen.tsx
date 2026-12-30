@@ -73,7 +73,7 @@ export default function SwipeScreen() {
         setStays(data);
         setCurrentIndex(0);
         data.forEach(stay => {
-          stay.imageUrls.forEach(url => { if (url) Image.prefetch(url); });
+          stay.imageUrls.forEach(url => { if (url) Image.prefetch(url).catch(() => {}); });
         });
       })
       .catch(() => setError(true))

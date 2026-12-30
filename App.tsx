@@ -34,7 +34,7 @@ export type RootStackParamList = {
   Matches: { tripId: string };
   AddedItems: { tripId: string };
   ActivityFeed: { tripId: string };
-  JoinTrip: { inviteCode?: string };
+  JoinTrip: { inviteCode?: string } | undefined;
   MainTabs: undefined;
 };
 

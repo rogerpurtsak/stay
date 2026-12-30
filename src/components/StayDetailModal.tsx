@@ -31,11 +31,11 @@ export function ImageCarousel({ imageUrls }: { imageUrls: string[] }) {
 
   return (
     <View style={styles.imageContainer}>
-      <View style={{ ...StyleSheet.absoluteFillObject }}>
+      <View style={{ ...StyleSheet.absoluteFill }}>
         {urls[index] ? (
-          <Image source={{ uri: urls[index] }} style={{ ...StyleSheet.absoluteFillObject }} resizeMode="cover" />
+          <Image source={{ uri: urls[index] }} style={{ ...StyleSheet.absoluteFill }} resizeMode="cover" />
         ) : (
-          <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: '#e5e7eb' }} />
+          <View style={{ ...StyleSheet.absoluteFill, backgroundColor: '#e5e7eb' }} />
         )}
       </View>
       <TouchableOpacity
