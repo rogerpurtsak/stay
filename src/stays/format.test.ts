@@ -77,7 +77,8 @@ describe('booking and labels', () => {
   });
 
   it('formats guest rating separately from stars and omits it when unknown', () => {
-    expect(ratingLabel(base)).toBe('★ 4.3 (120)');
+    expect(ratingLabel(base)).toBe('★ 4.3/10 (120)');          // sandbox ratings are out of 10
+    expect(ratingLabel({ ...base, source: 'MOCK' })).toBe('★ 4.3 (120)');
     expect(ratingLabel({ rating: null, reviewCount: 5 })).toBeNull();
     expect(ratingLabel({ rating: 4, reviewCount: null })).toBe('★ 4');
   });

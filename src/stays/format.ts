@@ -78,10 +78,11 @@ export function canBook(stay: Stay): boolean {
   return !isSandbox(stay) && stay.bookingAvailable === true && !!stay.bookingUrl;
 }
 
-export function ratingLabel(stay: Pick<Stay, 'rating' | 'reviewCount'>): string | null {
+/** LiteAPI guest ratings are out of 10 (observed in the sandbox); the seeded demo data is out of 5. */
+export function ratingLabel(stay: Pick<Stay, 'rating' | 'reviewCount'> & Partial<Pick<Stay, 'source'>>): string | null {
   if (stay.rating == null) return null;
   const reviews = stay.reviewCount != null && stay.reviewCount > 0 ? ` (${stay.reviewCount})` : '';
-  return `★ ${stay.rating}${reviews}`;
+  return stay.source === 'LITEAPI_SANDBOX' ? `★ ${stay.rating}/10${reviews}` : `★ ${stay.rating}${reviews}`;
 }
 
 export function hasExpiredQuotes(stays: Stay[]): boolean {

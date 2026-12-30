@@ -18,8 +18,8 @@ final class LiteApiMapper {
     private static final Pattern TAGS = Pattern.compile("<[^>]*>");
     private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final int MAX_DESCRIPTION = 1500;
-    /** Documented guest-rating scale (see minRating: 0-5). Anything outside is unknown, not rescaled. */
-    private static final BigDecimal MAX_RATING = BigDecimal.valueOf(5);
+    /** Guest rating scale observed in real sandbox responses (e.g. 8.5, 9.4): 0-10. Anything outside is unknown. */
+    private static final BigDecimal MAX_RATING = BigDecimal.TEN;
 
     private LiteApiMapper() {}
 
@@ -60,7 +60,7 @@ final class LiteApiMapper {
                 images(h, maxImages));
     }
 
-    /** rating is shown as stars out of 5 and is distinct from the hotel's star class. */
+    /** Guest rating out of 10 (distinct from the hotel's star class); null when absent or out of range. */
     static BigDecimal rating(BigDecimal raw) {
         if (raw == null || raw.signum() <= 0 || raw.compareTo(MAX_RATING) > 0) return null;
         return raw.setScale(1, RoundingMode.HALF_UP);

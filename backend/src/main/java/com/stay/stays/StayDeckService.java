@@ -38,20 +38,18 @@ public class StayDeckService {
     private final SearchCoordinator coordinator;
     private final CandidateStore store;
     private final StayViewService view;
-    private final StayRepository stayRepository;
     private final SwipeRepository swipeRepository;
     private final int maxCandidates;
 
     public StayDeckService(TripAccessService access, SearchCriteriaFactory criteriaFactory,
                            SearchCoordinator coordinator, CandidateStore store, StayViewService view,
-                           StayRepository stayRepository, SwipeRepository swipeRepository,
+                           SwipeRepository swipeRepository,
                            @Value("${stay.deck.max-candidates-per-trip:120}") int maxCandidates) {
         this.access = access;
         this.criteriaFactory = criteriaFactory;
         this.coordinator = coordinator;
         this.store = store;
         this.view = view;
-        this.stayRepository = stayRepository;
         this.swipeRepository = swipeRepository;
         this.maxCandidates = maxCandidates;
     }
@@ -73,14 +71,16 @@ public class StayDeckService {
 
     public StayResponse detail(User user, UUID tripId, UUID stayId) {
         Trip trip = access.requireMember(tripId, user);
-        Stay stay = stayRepository.findById(stayId)
+        // Plain SQL here on purpose: loading the entity first would leave a stale copy in the request's
+        // (open-in-view) session after the details update below.
+        CandidateStore.StayRef stay = store.findRef(stayId)
                 .filter(s -> store.isCandidate(tripId, stayId) || hasSwipe(tripId, stayId))
                 .orElseThrow(() -> new ResourceNotFoundException("Stay not found in this trip"));
 
-        if (!StaySource.MOCK.name().equals(stay.getSource()) && stay.getDetailsFetchedAt() == null
-                && stay.getSource().equals(coordinator.source().name())) {
+        if (!StaySource.MOCK.name().equals(stay.source()) && !stay.detailsFetched()
+                && stay.source().equals(coordinator.source().name())) {
             try {
-                Optional<ProviderProperty> details = coordinator.fetchDetails(stay.getExternalId());
+                Optional<ProviderProperty> details = coordinator.fetchDetails(stay.externalId());
                 details.ifPresent(d -> store.applyDetails(coordinator.source(), d));
             } catch (ProviderException e) {
                 // Details are an enhancement; the card already has real (search-time) content.

@@ -12,7 +12,7 @@ public record ProviderProperty(
         BigDecimal latitude,
         BigDecimal longitude,
         String description,
-        /** Guest rating on a 0-5 scale (distinct from star class), or null when unknown/out of range. */
+        /** Guest rating on the provider's own scale (LiteAPI: 0-10; seeded mock data: 0-5), or null. Not the star class. */
         BigDecimal rating,
         Integer reviewCount,
         Integer starRating,

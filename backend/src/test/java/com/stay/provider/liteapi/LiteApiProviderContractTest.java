@@ -77,7 +77,7 @@ class LiteApiProviderContractTest {
         assertThat(l.property().name()).isEqualTo("Test Harbour Hotel");
         assertThat(l.property().locationName()).isEqualTo("Testville, Spain");
         assertThat(l.property().address()).isEqualTo("1 Test Street");
-        assertThat(l.property().rating()).isEqualByComparingTo("4.3");
+        assertThat(l.property().rating()).isEqualByComparingTo("4.3");   // fixture value; real sandbox uses 0-10
         assertThat(l.property().starRating()).isEqualTo(4);
         assertThat(l.property().reviewCount()).isEqualTo(120);
         // https only: the http thumbnail is rejected

@@ -111,9 +111,10 @@ class LiteApiMapperTest {
     }
 
     @Test
-    void ratingScaleIsZeroToFiveElseUnknown() {
+    void ratingScaleIsZeroToTenElseUnknown() {
+        assertThat(LiteApiMapper.rating(new BigDecimal("8.5"))).isEqualByComparingTo("8.5");   // observed in the sandbox
         assertThat(LiteApiMapper.rating(new BigDecimal("4.37"))).isEqualByComparingTo("4.4");
-        assertThat(LiteApiMapper.rating(new BigDecimal("8.5"))).isNull();    // not rescaled/guessed
+        assertThat(LiteApiMapper.rating(new BigDecimal("10.5"))).isNull();
         assertThat(LiteApiMapper.rating(BigDecimal.ZERO)).isNull();
         assertThat(LiteApiMapper.rating(null)).isNull();
     }

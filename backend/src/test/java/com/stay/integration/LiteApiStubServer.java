@@ -84,6 +84,15 @@ final class LiteApiStubServer {
                 return;
             }
             respond(ex, 200, ratesJson(body));
+        } else if (path.endsWith("/data/hotel")) {
+            String q = ex.getRequestURI().getQuery() == null ? "" : ex.getRequestURI().getQuery();
+            String id = q.replaceAll(".*hotelId=([^&]*).*", "$1");
+            respond(ex, 200, "{\"data\":{\"id\":\"" + id + "\",\"name\":\"Detailed " + id + "\","
+                    + "\"hotelDescription\":\"<p>Rich <b>description</b> for " + id + "</p>\","
+                    + "\"hotelImages\":[{\"url\":\"https://img.example/" + id + "/1.jpg\",\"order\":1,\"defaultImage\":true},"
+                    + "{\"url\":\"https://img.example/" + id + "/2.jpg\",\"order\":2},{\"url\":\"https://img.example/" + id + "/3.jpg\",\"order\":3}],"
+                    + "\"address\":\"1 Detail Street\",\"starRating\":4,\"rating\":8.6,\"reviewCount\":77,"
+                    + "\"location\":{\"latitude\":28.09,\"longitude\":-16.73}}}");
         } else {
             respond(ex, 404, "{\"error\":{\"code\":404,\"message\":\"stub: unexpected endpoint\"}}");
         }

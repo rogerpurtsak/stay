@@ -105,8 +105,8 @@ timeout 15 s, total deadline 20 s, at most **one** retry (honours `Retry-After`,
 
 - **One room for the whole party** (`guests` = adults, 1–10). No automatic room splitting, no children.
 - Vibe is kept as a preference but is not mapped to provider tags (none are invented); it only filters the mock data.
-- Guest rating is treated as a 0–5 scale (the documented `minRating` range) and shown separately from the star class; values outside 0–5 are
-  hidden rather than rescaled. **Verify against real sandbox responses.**
+- Guest rating is out of 10 (observed in real sandbox responses, e.g. 8.5) and shown as `★ 8.5/10`, separately from the star class;
+  values outside 0–10 are hidden.
 - Destination search still uses the public Nominatim endpoint from the app (existing behaviour). Its usage policy forbids heavy/autocomplete use:
   review it and switch to a compliant geocoder before any external rollout.
 - Trips created before this change have no coordinates: in sandbox mode they show "This trip has no map location" and must be recreated

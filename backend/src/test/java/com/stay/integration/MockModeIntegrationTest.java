@@ -22,6 +22,7 @@ class MockModeIntegrationTest extends IntegrationTestBase {
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         SharedPostgresProps.register(r);
+        r.add("stay.provider.mode", () -> "mock");   // independent of any STAY_PROVIDER in the developer's shell
     }
 
     @Test

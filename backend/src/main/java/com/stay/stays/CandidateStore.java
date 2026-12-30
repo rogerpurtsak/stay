@@ -34,6 +34,17 @@ public class CandidateStore {
                 .param("t", tripId).query(UUID.class).list();
     }
 
+    /** Identity + whether details were already fetched, read with SQL so no entity is cached in the request's session. */
+    public record StayRef(String source, String externalId, boolean detailsFetched) {}
+
+    @Transactional(readOnly = true)
+    public Optional<StayRef> findRef(UUID stayId) {
+        return jdbc.sql("SELECT source, external_id, (details_fetched_at IS NOT NULL) AS fetched FROM stays WHERE id = :id")
+                .param("id", stayId)
+                .query((rs, n) -> new StayRef(rs.getString("source"), rs.getString("external_id"), rs.getBoolean("fetched")))
+                .optional();
+    }
+
     @Transactional(readOnly = true)
     public boolean isCandidate(UUID tripId, UUID stayId) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM trip_candidates WHERE trip_id = :t AND stay_id = :s)")

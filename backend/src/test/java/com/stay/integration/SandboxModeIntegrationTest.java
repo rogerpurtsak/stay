@@ -335,7 +335,13 @@ class SandboxModeIntegrationTest extends IntegrationTestBase {
         JsonNode detail = getJson(a, "/api/trips/" + trip.id() + "/stays/" + stayId);
         assertThat(detail.get("id").asText()).isEqualTo(stayId);
         assertThat(detail.get("priceTotal").decimalValue()).isEqualByComparingTo("600.00");   // 150 x 4 nights
-        // the stub answers every non-rates endpoint with 404: detail enrichment failing must not break the card
+        // lazily enriched once, and the SAME response already carries the enriched content (no stale session copy)
+        assertThat(detail.get("description").asText()).startsWith("Rich description for");
+        assertThat(detail.get("imageUrls")).hasSize(3);
+        assertThat(detail.get("address").asText()).isEqualTo("1 Detail Street");
+        assertThat(detail.get("rating").decimalValue()).isEqualByComparingTo("8.6");
+        getJson(a, "/api/trips/" + trip.id() + "/stays/" + stayId);
+        assertThat(STUB.requests.stream().filter(r -> r.contains("/data/hotel")).count()).isEqualTo(1);   // fetched once
         assertThat(STUB.requests).allMatch(r -> r.contains("/hotels/rates") || r.contains("/data/hotel"));
         assertThat(STUB.requests).noneMatch(r -> r.contains("book") || r.contains("pay"));
     }
