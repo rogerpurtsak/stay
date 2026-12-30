@@ -88,3 +88,39 @@ export function ratingLabel(stay: Pick<Stay, 'rating' | 'reviewCount'> & Partial
 export function hasExpiredQuotes(stays: Stay[]): boolean {
   return stays.some(s => s.quoteStatus === 'EXPIRED');
 }
+
+const MAX_GALLERY = 8;
+
+/** Photos to show, most relevant first: the offered room's own photos, then the property's. */
+export function galleryUrls(stay: Pick<Stay, 'imageUrls'> & Partial<Pick<Stay, 'roomImageUrls'>>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const u of [...(stay.roomImageUrls ?? []), ...(stay.imageUrls ?? [])]) {
+    if (u && !seen.has(u)) { seen.add(u); out.push(u); }
+  }
+  return out.slice(0, MAX_GALLERY);
+}
+
+export type RoomSummary = {
+  /** e.g. "Double Room" */
+  title: string;
+  /** e.g. "Breakfast Included · Free cancellation · for 2 guests" */
+  details: string;
+  /** e.g. "2 × Twin bed · 22 m²" */
+  facts: string | null;
+};
+
+/** The room this price buys, or null when the provider didn't name one (never invented). */
+export function roomSummary(stay: Stay): RoomSummary | null {
+  if (stay.quoteStatus !== 'CURRENT' || !stay.roomName) return null;
+  const parts: string[] = [];
+  if (stay.boardName) parts.push(stay.boardName);
+  if (stay.refundable === true) parts.push('Free cancellation');
+  if (stay.refundable === false) parts.push('Non-refundable');
+  if (stay.guests) parts.push(`for ${stay.guests} guest${stay.guests === 1 ? '' : 's'}`);
+  const facts = [
+    stay.beds && stay.beds.length > 0 ? stay.beds.join(' · ') : null,
+    stay.roomSizeSqm ? `${stay.roomSizeSqm} m²` : null,
+  ].filter(Boolean).join(' · ');
+  return { title: stay.roomName, details: parts.join(' · '), facts: facts || null };
+}

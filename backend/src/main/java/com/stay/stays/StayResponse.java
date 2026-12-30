@@ -35,11 +35,21 @@ public record StayResponse(
     Integer reviewCount,
     Integer starRating,
     String address,
-    boolean bookingAvailable
+    boolean bookingAvailable,
+    // --- what the price is for: the offered room for this trip's party (null when unknown) ---
+    Integer guests,
+    String roomName,
+    String boardName,
+    Boolean refundable,
+    String roomDescription,
+    List<String> beds,
+    Integer roomSizeSqm,
+    List<String> roomImageUrls
 ) {
     public enum QuoteStatus { CURRENT, EXPIRED, UNAVAILABLE, NONE }
 
-    public static StayResponse of(Stay stay, QuoteView quote, boolean bookingAvailable) {
+    public static StayResponse of(Stay stay, QuoteView quote, boolean bookingAvailable,
+                                  com.stay.provider.ProviderRoom roomContent, int guests) {
         List<String> tags = stay.getVibeTags() == null || stay.getVibeTags().isBlank()
             ? List.of()
             : List.of(stay.getVibeTags().split(","));
@@ -49,6 +59,7 @@ public record StayResponse(
             .toList();
 
         boolean current = quote.status() == QuoteStatus.CURRENT;
+        var offer = current ? quote.room() : null;
         return new StayResponse(
             stay.getId(),
             stay.getName(),
@@ -72,7 +83,15 @@ public record StayResponse(
             stay.getReviewCount(),
             stay.getStarRating(),
             stay.getAddress(),
-            bookingAvailable && stay.getBookingUrl() != null
+            bookingAvailable && stay.getBookingUrl() != null,
+            guests,
+            offer != null ? offer.name() : null,
+            offer != null ? offer.boardName() : null,
+            offer != null ? offer.refundable() : null,
+            roomContent != null ? roomContent.description() : null,
+            roomContent != null ? roomContent.beds() : List.of(),
+            roomContent != null ? roomContent.sizeSqm() : null,
+            roomContent != null ? roomContent.photoUrls() : List.of()
         );
     }
 
@@ -85,10 +104,11 @@ public record StayResponse(
         Integer nights,
         Instant checkedAt,
         com.stay.provider.ProviderQuote.TaxStatus taxStatus,
-        BigDecimal extraFees) {
+        BigDecimal extraFees,
+        com.stay.provider.ProviderQuote.RoomOffer room) {
 
         public static QuoteView none(QuoteStatus status, Integer nights, Instant checkedAt) {
-            return new QuoteView(status, null, null, null, nights, checkedAt, null, null);
+            return new QuoteView(status, null, null, null, nights, checkedAt, null, null, null);
         }
     }
 }

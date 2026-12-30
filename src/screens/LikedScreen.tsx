@@ -14,6 +14,7 @@ import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navig
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
+import { galleryUrls } from '../stays/format';
 import { Stay, StayDetailModal } from '../components/StayDetailModal';
 import { StayPrice } from '../components/StayPrice';
 import { canBook } from '../stays/format';
@@ -110,8 +111,8 @@ export default function LikedScreen() {
                 className="flex-row bg-gray-50 rounded-2xl mb-4 overflow-hidden"
                 activeOpacity={0.8}
               >
-                {stay.imageUrls[0] ? (
-                  <Image source={{ uri: stay.imageUrls[0] }} style={styles.thumbnail} resizeMode="cover" />
+                {galleryUrls(stay)[0] ? (
+                  <Image source={{ uri: galleryUrls(stay)[0] }} style={styles.thumbnail} resizeMode="cover" />
                 ) : (
                   <View style={[styles.thumbnail, { backgroundColor: '#e5e7eb' }]} />
                 )}

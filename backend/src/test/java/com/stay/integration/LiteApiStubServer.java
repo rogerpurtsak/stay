@@ -91,6 +91,10 @@ final class LiteApiStubServer {
                     + "\"hotelDescription\":\"<p>Rich <b>description</b> for " + id + "</p>\","
                     + "\"hotelImages\":[{\"url\":\"https://img.example/" + id + "/1.jpg\",\"order\":1,\"defaultImage\":true},"
                     + "{\"url\":\"https://img.example/" + id + "/2.jpg\",\"order\":2},{\"url\":\"https://img.example/" + id + "/3.jpg\",\"order\":3}],"
+                    + "\"rooms\":[{\"id\":999,\"roomName\":\"Other Room\",\"photos\":[{\"url\":\"https://img.example/" + id + "/other.jpg\"}]},"
+                    + "{\"id\":555,\"roomName\":\"Double Room\",\"description\":\"<p>Bright double room.</p>\",\"roomSizeSquare\":22,\"roomSizeUnit\":\"sqm\",\"maxOccupancy\":2,"
+                    + "\"bedTypes\":[{\"quantity\":2,\"bedType\":\"Twin bed\"}],"
+                    + "\"photos\":[{\"url\":\"https://img.example/" + id + "/room-a.jpg\",\"mainPhoto\":true},{\"url\":\"https://img.example/" + id + "/room-b.jpg\"}]}],"
                     + "\"address\":\"1 Detail Street\",\"starRating\":4,\"rating\":8.6,\"reviewCount\":77,"
                     + "\"location\":{\"latitude\":28.09,\"longitude\":-16.73}}}");
         } else {
@@ -112,7 +116,9 @@ final class LiteApiStubServer {
             rt.put("offerId", "TEMP-" + UUID.randomUUID());
             rt.putObject("offerRetailRate").put("amount", total).put("currency", "EUR");
             var rate = rt.putArray("rates").addObject();
-            rate.put("occupancyNumber", 1).put("maxOccupancy", 10);
+            rate.put("occupancyNumber", 1).put("maxOccupancy", 10).put("name", "Double Room for " + h.name())
+                    .put("boardName", "Breakfast Included").put("mappedRoomId", 555);
+            rate.putObject("cancellationPolicies").put("refundableTag", "RFN");
             rate.putObject("retailRate").putArray("total").addObject().put("amount", total).put("currency", "EUR");
             var m = meta.addObject();
             m.put("id", h.id()).put("name", h.name()).put("latitude", h.lat()).put("longitude", h.lon());

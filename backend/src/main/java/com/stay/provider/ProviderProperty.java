@@ -16,5 +16,14 @@ public record ProviderProperty(
         BigDecimal rating,
         Integer reviewCount,
         Integer starRating,
-        List<String> imageUrls) {
+        List<String> imageUrls,
+        /** Room types with photos/beds, only present on a detail lookup. */
+        List<ProviderRoom> rooms) {
+
+    public ProviderProperty(String externalId, String name, String locationName, String address,
+                            BigDecimal latitude, BigDecimal longitude, String description, BigDecimal rating,
+                            Integer reviewCount, Integer starRating, List<String> imageUrls) {
+        this(externalId, name, locationName, address, latitude, longitude, description, rating,
+                reviewCount, starRating, imageUrls, List.of());
+    }
 }

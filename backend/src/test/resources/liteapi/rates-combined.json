@@ -22,6 +22,7 @@
           "supplier": "Nuitee",
           "rates": [{
             "rateId": "r2", "occupancyNumber": 1, "name": "Family room (no breakfast)", "maxOccupancy": 4, "adultCount": 4, "childCount": 0,
+            "mappedRoomId": 4242, "boardName": "Room Only", "cancellationPolicies": {"refundableTag": "NRFN"},
             "retailRate": {
               "total": [{"amount": 600.00, "currency": "EUR"}],
               "taxesAndFees": [

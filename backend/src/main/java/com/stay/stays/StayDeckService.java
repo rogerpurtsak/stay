@@ -39,11 +39,14 @@ public class StayDeckService {
     private final CandidateStore store;
     private final StayViewService view;
     private final SwipeRepository swipeRepository;
+    private final RoomContentCache roomCache;
     private final int maxCandidates;
+    /** How many top-of-deck cards get their room photos/beds loaded together with the deck. */
+    private static final int ENRICH_TOP = 3;
 
     public StayDeckService(TripAccessService access, SearchCriteriaFactory criteriaFactory,
                            SearchCoordinator coordinator, CandidateStore store, StayViewService view,
-                           SwipeRepository swipeRepository,
+                           SwipeRepository swipeRepository, RoomContentCache roomCache,
                            @Value("${stay.deck.max-candidates-per-trip:120}") int maxCandidates) {
         this.access = access;
         this.criteriaFactory = criteriaFactory;
@@ -51,6 +54,7 @@ public class StayDeckService {
         this.store = store;
         this.view = view;
         this.swipeRepository = swipeRepository;
+        this.roomCache = roomCache;
         this.maxCandidates = maxCandidates;
     }
 
@@ -77,16 +81,7 @@ public class StayDeckService {
                 .filter(s -> store.isCandidate(tripId, stayId) || hasSwipe(tripId, stayId))
                 .orElseThrow(() -> new ResourceNotFoundException("Stay not found in this trip"));
 
-        if (!StaySource.MOCK.name().equals(stay.source()) && !stay.detailsFetched()
-                && stay.source().equals(coordinator.source().name())) {
-            try {
-                Optional<ProviderProperty> details = coordinator.fetchDetails(stay.externalId());
-                details.ifPresent(d -> store.applyDetails(coordinator.source(), d));
-            } catch (ProviderException e) {
-                // Details are an enhancement; the card already has real (search-time) content.
-                log.warn("event=stay_details_failed stayId={} kind={}", stayId, e.getKind());
-            }
-        }
+        enrich(stayId, stay);
         return view.forIds(trip, List.of(stayId)).stream().findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("Stay not found in this trip"));
     }
@@ -112,10 +107,33 @@ public class StayDeckService {
                 .map(Swipe::getStayId).collect(Collectors.toSet());
         List<UUID> remaining = candidates.stream().filter(id -> !swiped.contains(id)).toList();
 
+        remaining.stream().limit(ENRICH_TOP).forEach(id -> store.findRef(id).ifPresent(ref -> enrich(id, ref)));
+
         List<StayResponse> cards = view.forIds(trip, remaining).stream()
                 // a property that is sold out for these dates cannot be chosen; liked ones stay visible elsewhere
                 .filter(s -> !QuoteStatus.UNAVAILABLE.name().equals(s.quoteStatus()))
                 .toList();
         return new Deck(cards, candidates.size());
+    }
+
+    /**
+     * Lazily loads one property's full content: description, more photos (stored once) and its room types
+     * (cached in memory) so the offered room can be shown with its own photos and beds. Bounded: only the
+     * few cards being looked at, never one call per card in the deck. Failures keep the search-time content.
+     */
+    private void enrich(UUID stayId, CandidateStore.StayRef stay) {
+        if (StaySource.MOCK.name().equals(stay.source()) || !stay.source().equals(coordinator.source().name())) return;
+        boolean needContent = !stay.detailsFetched();
+        boolean needRooms = roomCache.get(stay.source(), stay.externalId()).isEmpty();
+        if (!needContent && !needRooms) return;
+        try {
+            Optional<ProviderProperty> details = coordinator.fetchDetails(stay.externalId());
+            details.ifPresent(d -> {
+                roomCache.put(stay.source(), stay.externalId(), d.rooms());
+                if (needContent) store.applyDetails(coordinator.source(), d);
+            });
+        } catch (ProviderException e) {
+            log.warn("event=stay_details_failed stayId={} kind={}", stayId, e.getKind());
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.stay.provider.liteapi;
 
 import com.stay.provider.ProviderProperty;
+import com.stay.provider.ProviderRoom;
 import com.stay.provider.ProviderQuote;
 import com.stay.provider.ProviderQuote.TaxStatus;
 import com.stay.provider.TripSearchCriteria;
@@ -57,7 +58,8 @@ final class LiteApiMapper {
                 reviews != null && reviews >= 0 ? reviews : null,
                 stars != null && stars.signum() > 0 && stars.compareTo(BigDecimal.TEN) <= 0
                         ? stars.setScale(0, RoundingMode.HALF_UP).intValue() : null,
-                images(h, maxImages));
+                images(h, maxImages),
+                rooms(h));
     }
 
     /** Guest rating out of 10 (distinct from the hotel's star class); null when absent or out of range. */
@@ -66,13 +68,53 @@ final class LiteApiMapper {
         return raw.setScale(1, RoundingMode.HALF_UP);
     }
 
+    /** Room types with their own photos and beds (detail lookups only). Rooms without an id are dropped. */
+    static List<ProviderRoom> rooms(HotelContent h) {
+        if (h.rooms() == null) return List.of();
+        List<ProviderRoom> out = new ArrayList<>();
+        for (RoomContent r : h.rooms()) {
+            String id = r == null ? null : idOf(r.id());
+            if (id == null || r.roomName() == null || r.roomName().isBlank()) continue;
+            LinkedHashSet<String> photos = new LinkedHashSet<>();
+            if (r.photos() != null) {
+                r.photos().stream().filter(Objects::nonNull)
+                        .sorted(Comparator.comparing((RoomPhoto p) -> !Boolean.TRUE.equals(p.mainPhoto())))
+                        .forEach(p -> addHttps(photos, firstNonBlank(p.hdUrl(), p.url())));
+            }
+            List<String> beds = new ArrayList<>();
+            if (r.bedTypes() != null) {
+                for (BedType b : r.bedTypes()) {
+                    if (b != null && b.bedType() != null && !b.bedType().isBlank()) {
+                        beds.add(b.quantity() != null && b.quantity() > 1 ? b.quantity() + " × " + b.bedType() : b.bedType());
+                    }
+                }
+            }
+            Integer size = r.roomSizeSquare() != null && r.roomSizeSquare() > 0
+                    && (r.roomSizeUnit() == null || "sqm".equalsIgnoreCase(r.roomSizeUnit())) ? r.roomSizeSquare() : null;
+            out.add(new ProviderRoom(id, r.roomName().trim(), cleanDescription(r.description()), size,
+                    r.maxOccupancy(), List.copyOf(beds), photos.stream().limit(6).toList()));
+        }
+        return List.copyOf(out);
+    }
+
+    /** Ids arrive as numbers in both rates (mappedRoomId) and content (id); compare them as text. */
+    static String idOf(com.fasterxml.jackson.databind.JsonNode n) {
+        if (n == null || n.isNull()) return null;
+        String s = n.asText("").trim();
+        return s.isEmpty() || "0".equals(s) ? null : s;
+    }
+
+    private static final Pattern FACADE = Pattern.compile("building|exterior|facade|façade|outside", Pattern.CASE_INSENSITIVE);
+
     static List<String> images(HotelContent h, int max) {
         LinkedHashSet<String> urls = new LinkedHashSet<>();
         if (h.hotelImages() != null) {
             h.hotelImages().stream()
                     .filter(Objects::nonNull)
                     .sorted(Comparator
-                            .comparing((HotelImage i) -> !Boolean.TRUE.equals(i.defaultImage()))
+                            // facade shots last: a building photo tells a guest little about where they will sleep
+                            .comparing((HotelImage i) -> i.caption() != null && FACADE.matcher(i.caption()).find())
+                            .thenComparing((HotelImage i) -> !Boolean.TRUE.equals(i.defaultImage()))
                             .thenComparing(i -> i.order() == null ? Integer.MAX_VALUE : i.order()))
                     .forEach(i -> addHttps(urls, firstNonBlank(i.urlHd(), i.url())));
         }
@@ -173,7 +215,12 @@ final class LiteApiMapper {
 
         BigDecimal rounded = total.setScale(2, RoundingMode.HALF_UP);
         BigDecimal nightly = rounded.divide(BigDecimal.valueOf(nights), 2, RoundingMode.HALF_UP);
-        return new ProviderQuote(rounded, c.currency().toUpperCase(Locale.ROOT), nightly, nights, status, extra);
+        Boolean refundable = rate.cancellationPolicies() == null ? null
+                : "RFN".equalsIgnoreCase(rate.cancellationPolicies().refundableTag()) ? Boolean.TRUE
+                : "NRFN".equalsIgnoreCase(rate.cancellationPolicies().refundableTag()) ? Boolean.FALSE : null;
+        ProviderQuote.RoomOffer room = new ProviderQuote.RoomOffer(idOf(rate.mappedRoomId()),
+                blankToNull(rate.name()), blankToNull(rate.boardName()), refundable);
+        return new ProviderQuote(rounded, c.currency().toUpperCase(Locale.ROOT), nightly, nights, status, extra, room);
     }
 
     /** First positive amount whose currency equals the requested one; null if none (never converts). */

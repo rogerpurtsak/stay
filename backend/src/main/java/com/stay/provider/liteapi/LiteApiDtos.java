@@ -53,7 +53,18 @@ final class LiteApiDtos {
             List<Rate> rates) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Rate(Integer occupancyNumber, Integer maxOccupancy, Integer adultCount, RetailRate retailRate) {}
+    record Rate(
+            Integer occupancyNumber,
+            Integer maxOccupancy,
+            Integer adultCount,
+            String name,
+            String boardName,
+            JsonNode mappedRoomId,
+            CancellationPolicies cancellationPolicies,
+            RetailRate retailRate) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record CancellationPolicies(String refundableTag) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record RetailRate(
@@ -88,13 +99,31 @@ final class LiteApiDtos {
             BigDecimal starRating,
             Integer reviewCount,
             @JsonProperty("review_count") Integer reviewCountSnake,
-            List<HotelImage> hotelImages) {}
+            List<HotelImage> hotelImages,
+            List<RoomContent> rooms) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RoomContent(
+            JsonNode id,
+            String roomName,
+            String description,
+            Integer roomSizeSquare,
+            String roomSizeUnit,
+            Integer maxOccupancy,
+            List<BedType> bedTypes,
+            List<RoomPhoto> photos) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record BedType(Integer quantity, String bedType) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RoomPhoto(String url, @JsonProperty("hd_url") String hdUrl, Boolean mainPhoto) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Location(Double latitude, Double longitude) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record HotelImage(String url, String urlHd, Integer order, Boolean defaultImage) {}
+    record HotelImage(String url, String urlHd, String caption, Integer order, Boolean defaultImage) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record HotelListResponse(List<HotelContent> data, ErrorBody error) {}

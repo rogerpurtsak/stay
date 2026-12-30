@@ -13,6 +13,7 @@ import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navig
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
+import { galleryUrls } from '../stays/format';
 import { Stay } from '../stays/types';
 import { StayPrice } from '../components/StayPrice';
 import { canBook } from '../stays/format';
@@ -36,8 +37,8 @@ function MatchCard({ match }: { match: Match }) {
       activeOpacity={0.85}
       className="flex-row bg-gray-50 rounded-2xl mb-3 overflow-hidden"
     >
-      {stay.imageUrls[0] ? (
-        <Image source={{ uri: stay.imageUrls[0] }} style={{ width: 110, height: 120 }} resizeMode="cover" />
+      {galleryUrls(stay)[0] ? (
+        <Image source={{ uri: galleryUrls(stay)[0] }} style={{ width: 110, height: 120 }} resizeMode="cover" />
       ) : (
         <View style={{ width: 110, height: 120 }} className="bg-gray-200" />
       )}

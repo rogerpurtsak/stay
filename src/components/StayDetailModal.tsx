@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { apiClient } from '../api/client';
 import { Stay } from '../stays/types';
-import { canBook, isSandbox, ratingLabel, SANDBOX_LABEL } from '../stays/format';
+import { canBook, galleryUrls, isSandbox, ratingLabel, roomSummary, SANDBOX_LABEL } from '../stays/format';
 import { StayPrice } from './StayPrice';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -85,11 +85,12 @@ export function StayDetailModal({ stay: initial, onClose, showBookButton = false
 
   const rating = ratingLabel(stay);
   const bookable = canBook(stay);
+  const room = roomSummary(stay);
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: 'white' }}>
-        <ImageCarousel imageUrls={stay.imageUrls} />
+        <ImageCarousel imageUrls={galleryUrls(stay)} />
         <ScrollView className="px-6 pt-4">
           <View className="flex-row justify-between items-start mb-2">
             <View className="flex-1 mr-4">
@@ -110,6 +111,15 @@ export function StayDetailModal({ stay: initial, onClose, showBookButton = false
                   <Text className="text-sm text-gray-600">{tag}</Text>
                 </View>
               ))}
+            </View>
+          )}
+          {room && (
+            <View className="bg-gray-50 border border-gray-100 rounded-xl p-4 mb-4">
+              <Text className="text-xs text-gray-400 uppercase tracking-widest mb-1">Your room for this trip</Text>
+              <Text className="text-base font-semibold">{room.title}</Text>
+              {room.details ? <Text className="text-gray-600 text-sm mt-0.5">{room.details}</Text> : null}
+              {room.facts ? <Text className="text-gray-500 text-sm mt-0.5">{room.facts}</Text> : null}
+              {stay.roomDescription ? <Text className="text-gray-600 text-sm mt-2 leading-5">{stay.roomDescription}</Text> : null}
             </View>
           )}
           {stay.description ? <Text className="text-gray-700 leading-6 mb-6">{stay.description}</Text> : null}

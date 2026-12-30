@@ -51,7 +51,7 @@ class LiteApiProviderContractTest {
                 .andExpect(jsonPath("$.radius").value(10000))
                 .andExpect(jsonPath("$.limit").value(40))
                 .andExpect(jsonPath("$.maxRatesPerHotel").value(1))
-                .andExpect(jsonPath("$.roomMapping").value(false))
+                .andExpect(jsonPath("$.roomMapping").value(true))   // links the offer to room photos/beds
                 .andExpect(jsonPath("$.includeHotelData").value(true))
                 .andExpect(jsonPath("$.timeout").value(8))
                 .andExpect(jsonPath("$.hotelIds").doesNotExist())
@@ -91,6 +91,11 @@ class LiteApiProviderContractTest {
         assertThat(q.nightly()).isEqualByComparingTo("100.00");
         assertThat(q.taxStatus()).isEqualTo(ProviderQuote.TaxStatus.EXTRA_DUE_AT_PROPERTY);
         assertThat(q.extraFees()).isEqualByComparingTo("12.50");
+        // what the price buys: the cheapest offer's room, linked to room content by mappedRoomId
+        assertThat(q.room().roomId()).isEqualTo("4242");
+        assertThat(q.room().name()).isEqualTo("Family room (no breakfast)");
+        assertThat(q.room().boardName()).isEqualTo("Room Only");
+        assertThat(q.room().refundable()).isFalse();
         assertThat(r.source()).isEqualTo(StaySource.LITEAPI_SANDBOX);
     }
 
@@ -158,6 +163,14 @@ class LiteApiProviderContractTest {
         var p = t.provider.fetchDetails("lp2002").orElseThrow();
         assertThat(p.description()).isEqualTo("Quiet hotel. Free parking.");
         assertThat(p.starRating()).isEqualTo(4);
+        assertThat(p.rooms()).hasSize(1);                                  // the id-less room is dropped
+        var room = p.rooms().get(0);
+        assertThat(room.id()).isEqualTo("7");
+        assertThat(room.name()).isEqualTo("Twin Room");
+        assertThat(room.description()).isEqualTo("Two single beds.");
+        assertThat(room.beds()).containsExactly("2 × Twin bed");
+        assertThat(room.sizeSqm()).isEqualTo(18);
+        assertThat(room.photoUrls()).containsExactly("https://img.example/r7/a-hd.jpg", "https://img.example/r7/b.jpg");
         assertThat(t.provider.fetchDetails("not valid!")).isEmpty();   // never forwarded upstream
         t.server.verify();
     }

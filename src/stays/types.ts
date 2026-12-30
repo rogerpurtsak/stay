@@ -33,4 +33,14 @@ export type Stay = {
   starRating: number | null;
   address: string | null;
   bookingAvailable: boolean;
+  // What the price is for: the offered room for this trip's party. All null/empty when the provider doesn't say.
+  guests?: number | null;
+  roomName?: string | null;
+  boardName?: string | null;
+  refundable?: boolean | null;
+  roomDescription?: string | null;
+  beds?: string[];
+  roomSizeSqm?: number | null;
+  /** Photos of the offered room itself (not the building). */
+  roomImageUrls?: string[];
 };

@@ -19,7 +19,7 @@ import { StayPrice } from '../components/StayPrice';
 import { apiClient } from '../api/client';
 import { createSwipeSubmitter } from '../stays/swipeSubmitter';
 import { describeDeckError, DeckErrorView } from '../stays/deckErrors';
-import { hasExpiredQuotes, ratingLabel } from '../stays/format';
+import { galleryUrls, hasExpiredQuotes, ratingLabel, roomSummary } from '../stays/format';
 import BottomNavBar from '../components/BottomNavBar';
 
 export { Stay };
@@ -57,7 +57,7 @@ const PREFETCH_AHEAD = 3;
 function prefetchImages(stays: Stay[], from: number) {
   // Only the next few cards, first photo each; a failed prefetch must never surface as an error.
   stays.slice(from, from + PREFETCH_AHEAD).forEach(stay => {
-    const url = stay.imageUrls[0];
+    const url = galleryUrls(stay)[0];
     if (url) Image.prefetch(url).catch(() => {});
   });
 }
@@ -115,6 +115,19 @@ export default function SwipeScreen() {
     loadDeck('load');
   }, []);
 
+  // Room photos/beds are loaded lazily for the card that is about to come into view (one call per swipe,
+  // never one per card in the deck). Failure just leaves the card with its search-time content.
+  const enrichAhead = (index: number) => {
+    const target = staysRef.current[index];
+    if (!target || target.source === 'MOCK' || (target.roomImageUrls?.length ?? 0) > 0) return;
+    apiClient.get<Stay>(`/api/trips/${tripId}/stays/${target.id}`)
+      .then(detail => {
+        setStays(list => list.map(s => (s.id === detail.id ? { ...s, ...detail } : s)));
+        prefetchImages([detail], 0);
+      })
+      .catch(() => {});
+  };
+
   // The vote is saved first; the card only advances once the server confirmed it.
   const submitter = useRef(createSwipeSubmitter({
     post: (stayId, liked) => apiClient.post(`/api/trips/${tripId}/swipes`, { stayId, liked }),
@@ -141,6 +154,7 @@ export default function SwipeScreen() {
         position.setValue({ x: 0, y: 0 });
         const next = currentIndexRef.current + 1;
         prefetchImages(staysRef.current, next + 1);
+        enrichAhead(next + PREFETCH_AHEAD - 1);
         setCurrentIndex(next);
       } else {
         // not saved: bring the card back and let the user try again; nothing advanced
@@ -294,7 +308,7 @@ export default function SwipeScreen() {
           style={[styles.card, cardStyle]}
           {...(isTop ? panResponder.panHandlers : {})}
         >
-          <ImageCarousel imageUrls={stay.imageUrls} />
+          <ImageCarousel imageUrls={galleryUrls(stay)} />
 
           {isTop && (
             <>
@@ -315,6 +329,14 @@ export default function SwipeScreen() {
               </View>
               <StayPrice stay={stay} light align="right" />
             </View>
+            {roomSummary(stay) && (
+              <View style={{ marginTop: 6 }}>
+                <Text numberOfLines={1} style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>{roomSummary(stay)!.title}</Text>
+                <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>
+                  {[roomSummary(stay)!.details, roomSummary(stay)!.facts].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+            )}
             {ratingLabel(stay) && (
               <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: 4 }}>{ratingLabel(stay)}</Text>
             )}

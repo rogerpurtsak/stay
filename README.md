@@ -89,9 +89,13 @@ timeout 15 s, total deadline 20 s, at most **one** retry (honours `Retry-After`,
 ### What the integration does
 
 - One `POST /hotels/rates` per trip search with the trip's coordinates, radius (km → integer metres), dates, `occupancies: [{"adults": N}]`,
-  `maxRatesPerHotel: 1`, `includeHotelData: true`. Hotel content comes from `hotels[]`, prices from `data[]`, joined on the hotel id.
+  `maxRatesPerHotel: 1`, `roomMapping: true`, `includeHotelData: true`. Hotel content comes from `hotels[]`, prices from `data[]`, joined on the hotel id.
 - If `hotels[]` is absent: one bounded `GET /data/hotels?hotelIds=…`, then at most 5 single `GET /data/hotel` lookups. Hotels without real
   content are skipped, never invented.
+- **The card shows the room you would actually get**, not just the hotel: the cheapest offer that fits the whole party comes with its room name,
+  board (e.g. breakfast included) and cancellation tag, and `mappedRoomId` links it to the hotel's room content (that room's own photos, beds, size).
+  Room content comes from `GET /data/hotel` and is loaded lazily for the top 3 cards when the deck loads and for one more card per swipe (never one call per
+  card in the deck); photos are ordered room first, facade/building shots last.
 - The cheapest valid, complete offer is used: `offerRetailRate` (or the room's `retailRate.total`), positive, in the requested currency.
   Alternative offers are never summed. Prices are the whole party for the whole stay; the nightly figure is total ÷ nights, for display only.
 - Fees payable at the property (`taxesAndFees[].included == false`) are shown separately; if the provider gives no breakdown the UI says
@@ -120,6 +124,7 @@ timeout 15 s, total deadline 20 s, at most **one** retry (honours `Retry-After`,
 | `trip_candidates` | which properties are in a trip's shared deck, and their order | with the trip |
 | `swipes` | votes, as before | with the trip |
 | server memory | per-search results incl. trip-specific prices/availability | 5 minutes (bounded to 100 searches); lost on restart |
+| server memory | room content (room photo URLs, beds, size) per hotel | 6 hours (bounded to 300 hotels); lost on restart, re-fetched lazily |
 
 **Never stored:** prices, availability, offer ids, API responses. After the TTL a card shows "Price expired" until a member taps *Refresh prices*.
 Whether storing the display snapshot is permitted under Nuitée's sandbox/production terms has **not** been verified. A rights review is required

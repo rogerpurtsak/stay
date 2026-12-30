@@ -2,6 +2,7 @@ package com.stay.stays;
 
 import com.stay.provider.ProviderListing;
 import com.stay.provider.ProviderQuote;
+import com.stay.provider.ProviderRoom;
 import com.stay.provider.StaySource;
 import com.stay.provider.TripSearchCriteria;
 import com.stay.provider.mock.MockAccommodationProvider;
@@ -24,9 +25,11 @@ public class StayViewService {
     private final StayRepository stayRepository;
     private final SearchCoordinator coordinator;
     private final SearchCriteriaFactory criteriaFactory;
+    private final RoomContentCache rooms;
 
     public StayViewService(StayRepository stayRepository, SearchCoordinator coordinator,
-                           SearchCriteriaFactory criteriaFactory) {
+                           SearchCriteriaFactory criteriaFactory, RoomContentCache rooms) {
+        this.rooms = rooms;
         this.stayRepository = stayRepository;
         this.coordinator = coordinator;
         this.criteriaFactory = criteriaFactory;
@@ -53,9 +56,17 @@ public class StayViewService {
             QuoteView q = quote(s, nights, cached, criteria != null);
             // Only seeded demo data keeps its generic booking link; sandbox cards are never bookable.
             boolean bookable = StaySource.MOCK.name().equals(s.getSource());
-            out.add(StayResponse.of(s, q, bookable));
+            out.add(StayResponse.of(s, q, bookable, roomContent(s, q), trip.getGuests()));
         }
         return out;
+    }
+
+    /** The room this trip's offer is for, if its content is known (cached from a detail lookup). */
+    private ProviderRoom roomContent(Stay s, QuoteView q) {
+        if (q.status() != QuoteStatus.CURRENT || q.room() == null || q.room().roomId() == null) return null;
+        return rooms.get(s.getSource(), s.getExternalId())
+                .flatMap(list -> list.stream().filter(r -> r.id().equals(q.room().roomId())).findFirst())
+                .orElse(null);
     }
 
     private QuoteView quote(Stay s, int nights, SearchCoordinator.CachedSearch cached, boolean searchable) {
@@ -64,7 +75,7 @@ public class StayViewService {
             return q == null
                     ? QuoteView.none(QuoteStatus.NONE, nights, null)
                     : new QuoteView(QuoteStatus.CURRENT, q.total(), q.nightly(), q.currency(), q.nights(),
-                            null, q.taxStatus(), q.extraFees());
+                            null, q.taxStatus(), q.extraFees(), null);
         }
         if (!searchable || cached == null || !cached.result().source().name().equals(s.getSource())) {
             return QuoteView.none(QuoteStatus.EXPIRED, nights, null);
@@ -75,6 +86,6 @@ public class StayViewService {
         }
         ProviderQuote q = l.quote();
         return new QuoteView(QuoteStatus.CURRENT, q.total(), q.nightly(), q.currency(), q.nights(),
-                cached.result().fetchedAt(), q.taxStatus(), q.extraFees());
+                cached.result().fetchedAt(), q.taxStatus(), q.extraFees(), q.room());
     }
 }

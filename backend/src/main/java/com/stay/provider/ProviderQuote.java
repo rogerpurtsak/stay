@@ -13,7 +13,17 @@ public record ProviderQuote(
         int nights,
         TaxStatus taxStatus,
         /** Fees payable at the property that are not part of {@code total}; null if none/unknown. */
-        BigDecimal extraFees) {
+        BigDecimal extraFees,
+        /** The room/rate this price is for (null when the provider does not say, e.g. mock data). */
+        RoomOffer room) {
+
+    public ProviderQuote(BigDecimal total, String currency, BigDecimal nightly, int nights,
+                         TaxStatus taxStatus, BigDecimal extraFees) {
+        this(total, currency, nightly, nights, taxStatus, extraFees, null);
+    }
+
+    /** What the quoted price actually buys. {@code roomId} links to the hotel's room content (photos, beds). */
+    public record RoomOffer(String roomId, String name, String boardName, Boolean refundable) {}
 
     public enum TaxStatus {
         /** Provider supplied a breakdown and everything is in the total. */

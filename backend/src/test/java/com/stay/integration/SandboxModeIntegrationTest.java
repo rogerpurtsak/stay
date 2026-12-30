@@ -89,9 +89,23 @@ class SandboxModeIntegrationTest extends IntegrationTestBase {
         assertThat(sent.get("latitude").asDouble()).isEqualTo(28.092);
         assertThat(sent.get("longitude").asDouble()).isEqualTo(-16.736);
 
+        // personalised to the trip: the offered room, with ITS photos and beds (matched by mappedRoomId, not the facade)
+        assertThat(alpha.get("guests").asInt()).isEqualTo(4);
+        assertThat(alpha.get("roomName").asText()).isEqualTo("Double Room for Alpha Hotel");
+        assertThat(alpha.get("boardName").asText()).isEqualTo("Breakfast Included");
+        assertThat(alpha.get("refundable").asBoolean()).isTrue();
+        assertThat(alpha.get("roomDescription").asText()).isEqualTo("Bright double room.");
+        assertThat(alpha.get("beds").get(0).asText()).isEqualTo("2 × Twin bed");
+        assertThat(alpha.get("roomSizeSqm").asInt()).isEqualTo(22);
+        assertThat(alpha.get("roomImageUrls")).hasSize(2);
+        assertThat(alpha.get("roomImageUrls").get(0).asText()).endsWith("/room-a.jpg");
+        assertThat(alpha.get("roomImageUrls").toString()).doesNotContain("other.jpg");
+
         // the key travelled in the header only, and only the rates endpoint was called
         assertThat(STUB.seenKeys).containsOnly(DUMMY_KEY);
-        assertThat(STUB.requests).containsOnly("POST /v3.0/hotels/rates");
+        assertThat(STUB.rateBodies.get(0).get("roomMapping").asBoolean()).isTrue();
+        assertThat(STUB.requests).allMatch(r -> r.equals("POST /v3.0/hotels/rates") || r.equals("GET /v3.0/data/hotel"));
+        assertThat(STUB.requests.stream().filter(r -> r.startsWith("GET")).count()).isEqualTo(3);   // only the top cards
         assertThat(res.getResponse().getContentAsString()).doesNotContain(DUMMY_KEY).doesNotContain("TEMP-");
     }
 
@@ -341,7 +355,8 @@ class SandboxModeIntegrationTest extends IntegrationTestBase {
         assertThat(detail.get("address").asText()).isEqualTo("1 Detail Street");
         assertThat(detail.get("rating").decimalValue()).isEqualByComparingTo("8.6");
         getJson(a, "/api/trips/" + trip.id() + "/stays/" + stayId);
-        assertThat(STUB.requests.stream().filter(r -> r.contains("/data/hotel")).count()).isEqualTo(1);   // fetched once
+        // each property's content is fetched at most once (top cards are enriched with the deck, not per card on every view)
+        assertThat(STUB.requests.stream().filter(r -> r.endsWith("/data/hotel")).count()).isLessThanOrEqualTo(3);
         assertThat(STUB.requests).allMatch(r -> r.contains("/hotels/rates") || r.contains("/data/hotel"));
         assertThat(STUB.requests).noneMatch(r -> r.contains("book") || r.contains("pay"));
     }

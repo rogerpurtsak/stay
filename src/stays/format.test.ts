@@ -1,4 +1,4 @@
-import { canBook, formatMoney, hasExpiredQuotes, priceSummary, ratingLabel } from './format';
+import { canBook, formatMoney, galleryUrls, hasExpiredQuotes, priceSummary, ratingLabel, roomSummary } from './format';
 import { Stay } from './types';
 
 const base: Stay = {
@@ -90,5 +90,42 @@ describe('booking and labels', () => {
 
   it('formats money with an unknown currency without throwing', () => {
     expect(() => formatMoney(10, 'NOPE')).not.toThrow();
+  });
+});
+
+describe('room personalisation', () => {
+  const withRoom: Stay = {
+    ...base,
+    guests: 2,
+    roomName: 'Double Room',
+    boardName: 'Breakfast Included',
+    refundable: true,
+    beds: ['2 × Twin bed'],
+    roomSizeSqm: 22,
+    roomImageUrls: ['https://i/room1.jpg', 'https://i/room2.jpg'],
+    imageUrls: ['https://i/building.jpg', 'https://i/room1.jpg', 'https://i/lobby.jpg'],
+  };
+
+  it('describes the offered room for the trip party', () => {
+    expect(roomSummary(withRoom)).toEqual({
+      title: 'Double Room',
+      details: 'Breakfast Included · Free cancellation · for 2 guests',
+      facts: '2 × Twin bed · 22 m²',
+    });
+    expect(roomSummary({ ...withRoom, refundable: false, guests: 1 })!.details).toBe('Breakfast Included · Non-refundable · for 1 guest');
+  });
+
+  it('shows nothing rather than inventing a room', () => {
+    expect(roomSummary({ ...withRoom, roomName: null })).toBeNull();
+    expect(roomSummary({ ...withRoom, quoteStatus: 'EXPIRED' })).toBeNull();
+    expect(roomSummary({ ...withRoom, refundable: null, boardName: null, guests: null, beds: [], roomSizeSqm: null })!.facts).toBeNull();
+  });
+
+  it('puts the room photos first, de-duplicated, before the property photos', () => {
+    expect(galleryUrls(withRoom)).toEqual([
+      'https://i/room1.jpg', 'https://i/room2.jpg', 'https://i/building.jpg', 'https://i/lobby.jpg',
+    ]);
+    expect(galleryUrls({ imageUrls: ['a'] })).toEqual(['a']);
+    expect(galleryUrls({ imageUrls: [], roomImageUrls: undefined })).toEqual([]);
   });
 });

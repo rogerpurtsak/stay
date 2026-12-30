@@ -63,7 +63,8 @@ public class LiteApiAccommodationProvider implements AccommodationProvider {
                 c.checkin().toString(), c.checkout().toString(), c.currency(), c.guestNationality(),
                 List.of(new Occupancy(c.adults())),
                 c.latitude(), c.longitude(), c.radiusMeters(), null,
-                c.limit(), 1, false, true, props.upstreamTimeoutSeconds());
+                // roomMapping=true adds mappedRoomId, which links the priced offer to the hotel's room photos/beds
+                c.limit(), 1, true, true, props.upstreamTimeoutSeconds());
 
         RatesResponse res = client.searchRates(req, corr);
         if (res == null || res.data() == null || res.data().isEmpty()) {
