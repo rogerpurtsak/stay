@@ -1,0 +1,84 @@
+{
+  "data": [
+    {
+      "hotelId": "lp1001",
+      "roomTypes": [
+        {
+          "roomTypeId": "legacy",
+          "offerId": "TEST-OFFER-DEAR",
+          "supplier": "Nuitee",
+          "rates": [{
+            "rateId": "r1", "occupancyNumber": 1, "name": "Family room", "maxOccupancy": 4, "adultCount": 4, "childCount": 0,
+            "retailRate": {
+              "total": [{"amount": 720.00, "currency": "EUR"}],
+              "taxesAndFees": [{"included": true, "description": "VAT", "amount": 60, "currency": "EUR"}]
+            }
+          }],
+          "offerRetailRate": {"amount": 720.00, "currency": "EUR"}
+        },
+        {
+          "roomTypeId": "legacy",
+          "offerId": "TEST-OFFER-CHEAP",
+          "supplier": "Nuitee",
+          "rates": [{
+            "rateId": "r2", "occupancyNumber": 1, "name": "Family room (no breakfast)", "maxOccupancy": 4, "adultCount": 4, "childCount": 0,
+            "mappedRoomId": 4242, "boardName": "Room Only", "cancellationPolicies": {"refundableTag": "NRFN"},
+            "retailRate": {
+              "total": [{"amount": 600.00, "currency": "EUR"}],
+              "taxesAndFees": [
+                {"included": true, "description": "VAT", "amount": 50, "currency": "EUR"},
+                {"included": false, "description": "City tax", "amount": 12.5, "currency": "EUR"}
+              ]
+            }
+          }],
+          "offerRetailRate": [{"amount": 600.00, "currency": "EUR"}]
+        }
+      ]
+    },
+    {
+      "hotelId": "lp1002",
+      "roomTypes": [{
+        "offerId": "TEST-OFFER-USD",
+        "rates": [{"occupancyNumber": 1, "maxOccupancy": 4, "retailRate": {"total": [{"amount": 500, "currency": "USD"}]}}],
+        "offerRetailRate": {"amount": 500, "currency": "USD"}
+      }]
+    },
+    {
+      "hotelId": "lp1003",
+      "roomTypes": [{
+        "offerId": "TEST-OFFER-FAR",
+        "rates": [{"occupancyNumber": 1, "maxOccupancy": 6, "retailRate": {"total": [{"amount": 300, "currency": "EUR"}]}}],
+        "offerRetailRate": {"amount": 300, "currency": "EUR"}
+      }]
+    },
+    {
+      "hotelId": "lp1004",
+      "roomTypes": [{
+        "offerId": "TEST-OFFER-SMALL",
+        "rates": [{"occupancyNumber": 1, "maxOccupancy": 2, "retailRate": {"total": [{"amount": 100, "currency": "EUR"}]}}],
+        "offerRetailRate": {"amount": 100, "currency": "EUR"}
+      }]
+    },
+    { "hotelId": "lp1001", "roomTypes": [] },
+    { "hotelId": "bad id!", "roomTypes": [] }
+  ],
+  "hotels": [
+    {
+      "id": "lp1001", "name": "Test Harbour Hotel", "main_photo": "https://img.example/lp1001/main.jpg",
+      "thumbnail": "http://img.example/lp1001/thumb.jpg", "address": "1 Test Street", "city_name": "Testville",
+      "country_code": "es", "latitude": 28.092, "longitude": -16.736, "rating": 4.3, "stars": 4, "review_count": 120
+    },
+    {
+      "id": "lp1002", "name": "Wrong Currency Inn", "main_photo": "https://img.example/lp1002/main.jpg",
+      "latitude": 28.09, "longitude": -16.73, "rating": 3.9
+    },
+    {
+      "id": "lp1003", "name": "Far Away Lodge", "main_photo": "https://img.example/lp1003/main.jpg",
+      "latitude": 29.5, "longitude": -17.9, "rating": 9.1
+    },
+    {
+      "id": "lp1004", "name": "Too Small Room", "latitude": 28.09, "longitude": -16.73
+    }
+  ],
+  "sandbox": true
+}

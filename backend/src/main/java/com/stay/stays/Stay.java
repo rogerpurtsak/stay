@@ -32,6 +32,21 @@ public class Stay {
     private String bookingUrl;
     private String vibeTags;
 
+    /** Namespace of {@link #externalId}: see {@code com.stay.provider.StaySource}. */
+    @Column(nullable = false)
+    private String source;
+
+    @Column(nullable = false)
+    private String externalId;
+
+    @Column(columnDefinition = "TEXT")
+    private String address;
+
+    private Integer starRating;
+    private Integer reviewCount;
+    private Instant contentUpdatedAt;
+    private Instant detailsFetchedAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -49,6 +64,13 @@ public class Stay {
     public String getDescription() { return description; }
     public String getBookingUrl() { return bookingUrl; }
     public String getVibeTags() { return vibeTags; }
+    public String getSource() { return source; }
+    public String getExternalId() { return externalId; }
+    public String getAddress() { return address; }
+    public Integer getStarRating() { return starRating; }
+    public Integer getReviewCount() { return reviewCount; }
+    public Instant getContentUpdatedAt() { return contentUpdatedAt; }
+    public Instant getDetailsFetchedAt() { return detailsFetchedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public List<StayImage> getImages() { return images; }
 }

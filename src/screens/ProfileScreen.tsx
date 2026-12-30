@@ -5,9 +5,12 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { useAuth } from '../auth/AuthContext';
 import { apiClient } from '../api/client';
+import { galleryUrls } from '../stays/format';
+import { Stay } from '../stays/types';
+import { StayPrice } from '../components/StayPrice';
 
 type UserTrip = { tripId: string; locationName: string };
-type StayCard = { id: string; name: string; locationName: string; priceFrom: number; imageUrls: string[] };
+type StayCard = Stay;
 type MemberLiked = { memberId: string; displayName: string; isGuest: boolean; likedStays: StayCard[] };
 type TripLikes = { trip: UserTrip; stays: StayCard[] };
 
@@ -78,9 +81,9 @@ export default function ProfileScreen() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   {stays.map(stay => (
                     <View key={stay.id} className="mr-3 w-40">
-                      {stay.imageUrls[0] ? (
+                      {galleryUrls(stay)[0] ? (
                         <Image
-                          source={{ uri: stay.imageUrls[0] }}
+                          source={{ uri: galleryUrls(stay)[0] }}
                           className="w-40 h-28 rounded-xl mb-2"
                           resizeMode="cover"
                         />
@@ -88,7 +91,7 @@ export default function ProfileScreen() {
                         <View className="w-40 h-28 rounded-xl mb-2 bg-gray-100" />
                       )}
                       <Text className="font-semibold text-sm" numberOfLines={1}>{stay.name}</Text>
-                      <Text className="text-gray-400 text-xs">€{stay.priceFrom}/night</Text>
+                      <StayPrice stay={stay} compact />
                     </View>
                   ))}
                 </ScrollView>

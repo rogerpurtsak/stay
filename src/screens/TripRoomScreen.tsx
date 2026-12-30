@@ -14,6 +14,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
+import { galleryUrls } from '../stays/format';
+import { Stay } from '../stays/types';
+import { StayPrice } from '../components/StayPrice';
 import BottomNavBar from '../components/BottomNavBar';
 
 type TripRoomRoute = RouteProp<RootStackParamList, 'TripRoom'>;
@@ -28,13 +31,7 @@ type TripDetail = {
   members: Array<{ id: string; displayName: string; isGuest: boolean }>;
 };
 
-type StayCard = {
-  id: string;
-  name: string;
-  locationName: string;
-  priceFrom: number;
-  imageUrls: string[];
-};
+type StayCard = Stay;
 
 type MemberLiked = {
   memberId: string;
@@ -186,9 +183,9 @@ export default function TripRoomScreen() {
               <ScrollView horizontal showsHorizontalScrollIndicator={false} className="ml-10">
                 {member.likedStays.map(stay => (
                   <View key={stay.id} className="mr-3 w-40">
-                    {stay.imageUrls[0] ? (
+                    {galleryUrls(stay)[0] ? (
                       <Image
-                        source={{ uri: stay.imageUrls[0] }}
+                        source={{ uri: galleryUrls(stay)[0] }}
                         className="w-40 h-28 rounded-xl mb-2"
                         resizeMode="cover"
                       />
@@ -197,7 +194,7 @@ export default function TripRoomScreen() {
                     )}
                     <Text className="font-semibold text-sm" numberOfLines={1}>{stay.name}</Text>
                     <Text className="text-gray-400 text-xs" numberOfLines={1}>{stay.locationName}</Text>
-                    <Text className="text-sm mt-0.5">€{stay.priceFrom}<Text className="text-gray-400 text-xs">/night</Text></Text>
+                    <View className="mt-0.5"><StayPrice stay={stay} compact /></View>
                   </View>
                 ))}
               </ScrollView>

@@ -10,15 +10,10 @@ import StepRadius from './StepRadius';
 import StepVibe from './StepVibe';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import { OnboardingData, tripRequestBody } from '../../stays/tripRequest';
 
-export type OnboardingData = {
-  startDate: string;
-  endDate: string;
-  guests: number;
-  location: string;
-  radiusKm: number;
-  vibe: string;
-};
+export type { OnboardingData };
+export { tripRequestBody };
 
 const TOTAL_STEPS = 5;
 
@@ -44,14 +39,10 @@ export default function OnboardingScreen() {
       setSubmitting(true);
       setError('');
       try {
-        const trip = await apiClient.post<{ tripId: string; inviteCode: string }>('/api/trips', {
-          locationName: onboardingData.location,
-          radiusKm: onboardingData.radiusKm,
-          guests: onboardingData.guests,
-          vibe: onboardingData.vibe,
-          startDate: onboardingData.startDate,
-          endDate: onboardingData.endDate,
-        });
+        const trip = await apiClient.post<{ tripId: string; inviteCode: string }>(
+          '/api/trips',
+          tripRequestBody(onboardingData),
+        );
         navigation.navigate('TripLanding', {
           tripId: trip.tripId,
           inviteCode: trip.inviteCode,

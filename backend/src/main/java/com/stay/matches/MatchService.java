@@ -1,10 +1,13 @@
 package com.stay.matches;
 
-import com.stay.stays.StayRepository;
 import com.stay.stays.StayResponse;
+import com.stay.stays.StayViewService;
 import com.stay.swipes.Swipe;
 import com.stay.swipes.SwipeRepository;
 import com.stay.tripmembers.TripMemberRepository;
+import com.stay.trips.Trip;
+import com.stay.trips.TripAccessService;
+import com.stay.users.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,40 +18,44 @@ import java.util.stream.Collectors;
 public class MatchService {
 
     private final SwipeRepository swipeRepository;
-    private final StayRepository stayRepository;
+    private final StayViewService stayView;
     private final TripMemberRepository tripMemberRepository;
+    private final TripAccessService access;
 
     public MatchService(SwipeRepository swipeRepository,
-                        StayRepository stayRepository,
-                        TripMemberRepository tripMemberRepository) {
+                        StayViewService stayView,
+                        TripMemberRepository tripMemberRepository,
+                        TripAccessService access) {
         this.swipeRepository = swipeRepository;
-        this.stayRepository = stayRepository;
+        this.stayView = stayView;
         this.tripMemberRepository = tripMemberRepository;
+        this.access = access;
     }
 
     @Transactional(readOnly = true)
-    public List<MatchResponse> getMatches(UUID tripId) {
+    public List<MatchResponse> getMatches(UUID tripId, User user) {
+        Trip trip = access.requireMember(tripId, user);
         int memberCount = tripMemberRepository.findByTripId(tripId).size();
         List<Swipe> likes = swipeRepository.findByTripIdAndLikedTrue(tripId);
 
         Map<UUID, Long> likeCountByStay = likes.stream()
                 .collect(Collectors.groupingBy(Swipe::getStayId, Collectors.counting()));
 
-        return likeCountByStay.entrySet().stream()
+        List<Map.Entry<UUID, Long>> matched = likeCountByStay.entrySet().stream()
                 .filter(e -> e.getValue() >= 2)
-                .sorted(Map.Entry.<UUID, Long>comparingByValue().reversed())
-                .map(e -> {
-                    int likedCount = e.getValue().intValue();
-                    StayResponse stay = stayRepository.findById(e.getKey())
-                            .map(StayResponse::from)
-                            .orElse(null);
-                    if (stay == null) return null;
-                    int pct = memberCount > 0
-                            ? (int) Math.round(likedCount * 100.0 / memberCount)
-                            : 0;
-                    return new MatchResponse(stay, likedCount, memberCount, pct, likedCount >= memberCount);
-                })
-                .filter(Objects::nonNull)
+                .sorted(Map.Entry.<UUID, Long>comparingByValue().reversed()
+                        .thenComparing(Map.Entry::getKey))
                 .toList();
+
+        Map<UUID, StayResponse> stays = stayView.forIds(trip, matched.stream().map(Map.Entry::getKey).toList())
+                .stream().collect(Collectors.toMap(StayResponse::id, s -> s));
+
+        return matched.stream().map(e -> {
+            StayResponse stay = stays.get(e.getKey());
+            if (stay == null) return null;
+            int likedCount = e.getValue().intValue();
+            int pct = memberCount > 0 ? (int) Math.round(likedCount * 100.0 / memberCount) : 0;
+            return new MatchResponse(stay, likedCount, memberCount, pct, likedCount >= memberCount);
+        }).filter(Objects::nonNull).toList();
     }
 }

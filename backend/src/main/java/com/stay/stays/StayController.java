@@ -1,27 +1,45 @@
 package com.stay.stays;
 
+import com.stay.users.User;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/trips/{tripId}/stays")
 public class StayController {
 
-    private final StayService stayService;
+    /** Number of properties in the trip's shared deck, including ones already swiped. */
+    public static final String DECK_TOTAL_HEADER = "X-Deck-Total";
 
-    public StayController(StayService stayService) {
-        this.stayService = stayService;
+    private final StayDeckService deckService;
+
+    public StayController(StayDeckService deckService) {
+        this.deckService = deckService;
     }
 
-    @GetMapping("/stays/{id}")
-    public StayResponse getStay(@PathVariable UUID id) {
-        return stayService.getById(id);
+    @GetMapping
+    public ResponseEntity<List<StayResponse>> getDeck(@PathVariable UUID tripId, @AuthenticationPrincipal User user) {
+        return toResponse(deckService.deck(user, tripId));
     }
 
-    @GetMapping("/trips/{tripId}/stays")
-    public List<StayResponse> getStaysForTrip(@PathVariable UUID tripId) {
-        return stayService.getStaysForTrip(tripId);
+    @PostMapping("/refresh")
+    public ResponseEntity<List<StayResponse>> refresh(@PathVariable UUID tripId, @AuthenticationPrincipal User user) {
+        return toResponse(deckService.refresh(user, tripId));
+    }
+
+    @GetMapping("/{stayId}")
+    public StayResponse getStay(@PathVariable UUID tripId, @PathVariable UUID stayId,
+                                @AuthenticationPrincipal User user) {
+        return deckService.detail(user, tripId, stayId);
+    }
+
+    private static ResponseEntity<List<StayResponse>> toResponse(StayDeckService.Deck deck) {
+        return ResponseEntity.ok()
+                .header(DECK_TOTAL_HEADER, String.valueOf(deck.totalCandidates()))
+                .body(deck.stays());
     }
 }
