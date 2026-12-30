@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { tokenStorage } from './tokenStorage';
 import { guestTokenStorage } from './guestTokenStorage';
 import { apiClient } from '../api/client';
+import { ApiError } from '../api/errors';
 
 type AuthUser = {
   userId: string;
@@ -29,10 +30,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const token = await tokenStorage.load();
       if (token) {
         try {
-          const me = await apiClient.get<{ id: string; displayName: string }>('/api/auth/me');
-          setUser({ token, userId: me.id, displayName: me.displayName });
-        } catch {
-          await tokenStorage.clear();
+          const me = await apiClient.get<{ id: string; displayName: string } | undefined>('/api/auth/me');
+          if (me?.id) {
+            setUser({ token, userId: me.id, displayName: me.displayName });
+          } else {
+            await tokenStorage.clear();   // the server answered but does not recognise the token
+          }
+        } catch (e) {
+          // Only a rejected token ends the session. An unreachable server must not log the user out.
+          if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+            await tokenStorage.clear();
+          }
         }
       }
       const gt = await guestTokenStorage.getOrCreate();
