@@ -5,18 +5,27 @@ import { OnboardingData } from './OnboardingScreen';
 
 type Props = {
   onNext: (data: Partial<OnboardingData>) => void;
+  /** Pre-filled values when the step is reused to edit an existing trip. */
+  initial?: Partial<OnboardingData>;
+  submitLabel?: string;
 };
 
 function toIso(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-export default function StepDates({ onNext }: Props) {
+/** 'YYYY-MM-DD' as local noon, so converting back with toIso never shifts the day. */
+function fromIso(iso: string | undefined): Date | null {
+  const m = iso ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12) : null;
+}
+
+export default function StepDates({ onNext, initial, submitLabel = 'Next' }: Props) {
   const today = new Date();
   const weekLater = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000);
 
-  const [startDate, setStartDate] = useState(today);
-  const [endDate, setEndDate] = useState(weekLater);
+  const [startDate, setStartDate] = useState(fromIso(initial?.startDate) ?? today);
+  const [endDate, setEndDate] = useState(fromIso(initial?.endDate) ?? weekLater);
   const [picking, setPicking] = useState<'start' | 'end'>('start');
 
   return (
@@ -62,7 +71,7 @@ export default function StepDates({ onNext }: Props) {
         onPress={() => onNext({ startDate: toIso(startDate), endDate: toIso(endDate) })}
         className="py-4 rounded-2xl items-center bg-black mt-2"
       >
-        <Text className="text-white font-semibold text-base">Next</Text>
+        <Text className="text-white font-semibold text-base">{submitLabel}</Text>
       </TouchableOpacity>
 
     </View>

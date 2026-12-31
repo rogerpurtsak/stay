@@ -6,6 +6,9 @@ import { OnboardingData } from './OnboardingScreen';
 
 type Props = {
   onNext: (data: Partial<OnboardingData>) => void;
+  /** Pre-filled values when the step is reused to edit an existing trip. */
+  initial?: Partial<OnboardingData>;
+  submitLabel?: string;
 };
 
 type Suggestion = {
@@ -29,10 +32,14 @@ const NOMINATIM_HEADERS = {
   'Accept-Language': 'en',
 };
 
-export default function StepLocation({ onNext }: Props) {
-  const [query, setQuery] = useState('');
-  const [committed, setCommitted] = useState('');
-  const [place, setPlace] = useState<Place | null>(null);
+export default function StepLocation({ onNext, initial, submitLabel = 'Next' }: Props) {
+  const start: Place | null =
+    initial?.location && initial.latitude != null && initial.longitude != null
+      ? { label: initial.location, latitude: initial.latitude, longitude: initial.longitude }
+      : null;
+  const [query, setQuery] = useState(start?.label ?? '');
+  const [committed, setCommitted] = useState(start?.label ?? '');
+  const [place, setPlace] = useState<Place | null>(start);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -162,7 +169,7 @@ export default function StepLocation({ onNext }: Props) {
         className={`py-4 rounded-2xl items-center ${canProceed ? 'bg-black' : 'bg-gray-200'}`}
       >
         <Text className={`font-semibold text-base ${canProceed ? 'text-white' : 'text-gray-400'}`}>
-          Next
+          {submitLabel}
         </Text>
       </TouchableOpacity>
     </View>

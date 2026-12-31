@@ -7,7 +7,10 @@ public enum AnalyticsEvent {
     SWIPE_MADE("swipe_made"),
     LIKE_MADE("like_made"),
     MATCH_CREATED("match_created"),
-    BOOKING_BUTTON_CLICKED("booking_button_clicked");
+    BOOKING_BUTTON_CLICKED("booking_button_clicked"),
+    TRIP_UPDATED("trip_updated"),
+    TRIP_FILTERS_CHANGED("trip_filters_changed"),
+    TRIP_DELETED("trip_deleted");
 
     private final String wireName;
 

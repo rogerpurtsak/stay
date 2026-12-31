@@ -21,15 +21,18 @@ public class ActivityService {
     private final StayRepository stayRepository;
     private final TripMemberRepository tripMemberRepository;
     private final AddedItemRepository addedItemRepository;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public ActivityService(SwipeRepository swipeRepository,
                            StayRepository stayRepository,
                            TripMemberRepository tripMemberRepository,
-                           AddedItemRepository addedItemRepository) {
+                           AddedItemRepository addedItemRepository,
+                           org.springframework.jdbc.core.simple.JdbcClient jdbc) {
         this.swipeRepository = swipeRepository;
         this.stayRepository = stayRepository;
         this.tripMemberRepository = tripMemberRepository;
         this.addedItemRepository = addedItemRepository;
+        this.jdbc = jdbc;
     }
 
     @Transactional(readOnly = true)
@@ -83,6 +86,14 @@ public class ActivityService {
                 events.add(new ActivityEvent("ADDED_ITEM", item.getAddedByDisplayName(),
                         item.getAddedByDisplayName() + " added “" + item.getTitle() + "”",
                         item.getCreatedAt())));
+
+        // TRIP_UPDATED / FILTERS_CHANGED: edits and filter changes (#57)
+        jdbc.sql("SELECT kind, actor_name, description, created_at FROM trip_changes WHERE trip_id = :t")
+                .param("t", tripId)
+                .query((rs, n) -> new ActivityEvent(rs.getString("kind"), rs.getString("actor_name"),
+                        rs.getString("description"), rs.getTimestamp("created_at").toInstant()))
+                .list()
+                .forEach(events::add);
 
         events.sort(Comparator.comparing(ActivityEvent::occurredAt).reversed());
         return events;

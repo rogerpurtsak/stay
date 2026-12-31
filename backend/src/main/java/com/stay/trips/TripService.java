@@ -4,6 +4,7 @@ import com.stay.analytics.AnalyticsEvent;
 import com.stay.analytics.AnalyticsLogger;
 import com.stay.common.ResourceNotFoundException;
 import com.stay.provider.StayProviderProperties;
+import com.stay.stays.SearchCriteriaFactory;
 import com.stay.stays.StayResponse;
 import com.stay.stays.StayViewService;
 import com.stay.tripmembers.MemberResponse;
@@ -37,6 +38,7 @@ public class TripService {
     private final TripAccessService access;
     private final AnalyticsLogger analytics;
     private final StayProviderProperties providerProperties;
+    private final SearchCriteriaFactory criteriaFactory;
 
     public TripService(TripRepository tripRepository,
                        TripMemberRepository tripMemberRepository,
@@ -45,7 +47,8 @@ public class TripService {
                        TripValidator tripValidator,
                        TripAccessService access,
                        AnalyticsLogger analytics,
-                       StayProviderProperties providerProperties) {
+                       StayProviderProperties providerProperties,
+                       SearchCriteriaFactory criteriaFactory) {
         this.tripRepository = tripRepository;
         this.tripMemberRepository = tripMemberRepository;
         this.swipeRepository = swipeRepository;
@@ -54,16 +57,19 @@ public class TripService {
         this.access = access;
         this.analytics = analytics;
         this.providerProperties = providerProperties;
+        this.criteriaFactory = criteriaFactory;
     }
 
     public Trip getById(UUID id) {
-        return tripRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
+        return access.requireActive(id);
     }
 
+    /** 404 for an unknown code, 410 TRIP_DELETED once the owner deleted the trip (until it is purged). */
     public Trip getByInviteCode(String inviteCode) {
-        return tripRepository.findByInviteCode(inviteCode)
+        Trip trip = tripRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
+        if (trip.isDeleted()) throw TripAccessService.deleted();
+        return trip;
     }
 
     public String generateInviteCode() {
@@ -111,8 +117,7 @@ public class TripService {
 
     @Transactional
     public JoinTripResponse joinTrip(String inviteCode, JoinTripRequest request, User currentUser) {
-        Trip trip = tripRepository.findByInviteCode(inviteCode)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
+        Trip trip = getByInviteCode(inviteCode);
 
         if (currentUser != null && tripMemberRepository.existsByTripIdAndUserId(trip.getId(), currentUser.getId())) {
             return new JoinTripResponse(trip.getId(), trip.getInviteCode(), trip.getLocationName());
@@ -147,18 +152,21 @@ public class TripService {
         return new JoinTripResponse(trip.getId(), trip.getInviteCode(), trip.getLocationName());
     }
 
-    public TripDetailResponse getTripDetail(UUID tripId) {
+    public TripDetailResponse getTripDetail(UUID tripId, User viewer) {
         Trip trip = getById(tripId);
         List<MemberResponse> members = tripMemberRepository.findByTripId(tripId)
                 .stream().map(MemberResponse::from).toList();
+        boolean owner = viewer != null && viewer.getId().equals(trip.getCreatedByUserId());
         return new TripDetailResponse(
                 trip.getId(), trip.getInviteCode(), trip.getLocationName(),
-                trip.getGuests(), trip.getStartDate(), trip.getEndDate(), members);
+                trip.getGuests(), trip.getStartDate(), trip.getEndDate(), members,
+                trip.getRadiusKm(), trip.getLatitude(), trip.getLongitude(), owner,
+                TripFilters.of(trip, criteriaFactory.currency()));
     }
 
     public List<UserTripResponse> getTripsForUser(UUID userId) {
         return tripMemberRepository.findByUserId(userId).stream()
-                .map(member -> tripRepository.findById(member.getTripId()).map(trip -> {
+                .map(member -> tripRepository.findById(member.getTripId()).filter(t -> !t.isDeleted()).map(trip -> {
                     int memberCount = tripMemberRepository.findByTripId(trip.getId()).size();
                     boolean isCreator = userId.equals(trip.getCreatedByUserId());
                     return new UserTripResponse(trip.getId(), trip.getInviteCode(),

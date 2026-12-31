@@ -14,6 +14,7 @@ import MatchesScreen from './src/screens/MatchesScreen';
 import AddedItemsScreen from './src/screens/AddedItemsScreen';
 import ActivityFeedScreen from './src/screens/ActivityFeedScreen';
 import JoinTripScreen from './src/screens/JoinTripScreen';
+import EditTripScreen from './src/screens/EditTripScreen';
 import MainTabs from './src/navigation/MainTabs';
 
 export type RootStackParamList = {
@@ -30,7 +31,9 @@ export type RootStackParamList = {
   };
   Swipe: { tripId: string };
   Liked: { tripId: string };
-  TripRoom: { tripId: string };
+  /** openFilters: open the filter sheet right away (e.g. from "No stays match your filters"). */
+  TripRoom: { tripId: string; openFilters?: boolean };
+  EditTrip: { tripId: string };
   Matches: { tripId: string };
   AddedItems: { tripId: string };
   ActivityFeed: { tripId: string };
@@ -68,6 +71,7 @@ export default function App() {
           <Stack.Screen name="Swipe" component={SwipeScreen} />
           <Stack.Screen name="Liked" component={LikedScreen} />
           <Stack.Screen name="TripRoom" component={TripRoomScreen} />
+          <Stack.Screen name="EditTrip" component={EditTripScreen} />
           <Stack.Screen name="Matches" component={MatchesScreen} />
           <Stack.Screen name="AddedItems" component={AddedItemsScreen} />
           <Stack.Screen name="ActivityFeed" component={ActivityFeedScreen} />

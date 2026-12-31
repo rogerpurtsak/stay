@@ -44,6 +44,11 @@ public class SearchCriteriaFactory {
                 trip.getVibe());
     }
 
+    /** Display currency for prices and the trip budget filter. */
+    public String currency() {
+        return liteApi.currency().toUpperCase(java.util.Locale.ROOT);
+    }
+
     /** Same as {@link #forTrip} but null instead of throwing (for read paths that must not fail on legacy trips). */
     public TripSearchCriteria forTripOrNull(Trip trip) {
         try {

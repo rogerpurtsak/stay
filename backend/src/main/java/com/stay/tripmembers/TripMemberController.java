@@ -12,14 +12,18 @@ import java.util.UUID;
 @RequestMapping("/api/trips/{tripId}/members")
 public class TripMemberController {
 
+    private final com.stay.trips.TripAccessService access;
+
     private final TripMemberService tripMemberService;
 
-    public TripMemberController(TripMemberService tripMemberService) {
+    public TripMemberController(TripMemberService tripMemberService, com.stay.trips.TripAccessService access) {
         this.tripMemberService = tripMemberService;
+        this.access = access;
     }
 
     @GetMapping
     public List<TripMember> getMembers(@PathVariable UUID tripId) {
+        access.requireActive(tripId);
         return tripMemberService.getByTripId(tripId);
     }
 

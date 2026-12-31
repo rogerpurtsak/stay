@@ -12,14 +12,18 @@ import java.util.UUID;
 @RequestMapping("/api/trips/{tripId}/items")
 public class AddedItemController {
 
+    private final com.stay.trips.TripAccessService access;
+
     private final AddedItemService addedItemService;
 
-    public AddedItemController(AddedItemService addedItemService) {
+    public AddedItemController(AddedItemService addedItemService, com.stay.trips.TripAccessService access) {
         this.addedItemService = addedItemService;
+        this.access = access;
     }
 
     @GetMapping
     public List<AddedItemResponse> getItems(@PathVariable UUID tripId) {
+        access.requireActive(tripId);
         return addedItemService.getByTripId(tripId);
     }
 
@@ -29,6 +33,7 @@ public class AddedItemController {
             @PathVariable UUID tripId,
             @RequestBody AddedItemRequest request,
             @AuthenticationPrincipal User user) {
+        access.requireActive(tripId);
         return addedItemService.addItem(tripId, user, request);
     }
 

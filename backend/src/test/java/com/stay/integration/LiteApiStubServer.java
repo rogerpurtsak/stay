@@ -21,7 +21,11 @@ final class LiteApiStubServer {
 
     private static final ObjectMapper M = new ObjectMapper();
 
-    record Hotel(String id, String name, double lat, double lon, double nightly) {}
+    record Hotel(String id, String name, double lat, double lon, double nightly, int stars) {
+        Hotel(String id, String name, double lat, double lon, double nightly) {
+            this(id, name, lat, lon, nightly, 0);
+        }
+    }
 
     final HttpServer server;
     final int port;
@@ -87,6 +91,9 @@ final class LiteApiStubServer {
         } else if (path.endsWith("/data/hotel")) {
             String q = ex.getRequestURI().getQuery() == null ? "" : ex.getRequestURI().getQuery();
             String id = q.replaceAll(".*hotelId=([^&]*).*", "$1");
+            // a hotel's own star class when the test set one; -1 = unknown everywhere; default 4
+            int stars = hotels.stream().filter(h -> h.id().equals(id)).mapToInt(Hotel::stars).findFirst().orElse(0);
+            String starJson = stars < 0 ? "" : "\"starRating\":" + (stars > 0 ? stars : 4) + ",";
             respond(ex, 200, "{\"data\":{\"id\":\"" + id + "\",\"name\":\"Detailed " + id + "\","
                     + "\"hotelDescription\":\"<p>Rich <b>description</b> for " + id + "</p>\","
                     + "\"hotelImages\":[{\"url\":\"https://img.example/" + id + "/1.jpg\",\"order\":1,\"defaultImage\":true},"
@@ -95,7 +102,7 @@ final class LiteApiStubServer {
                     + "{\"id\":555,\"roomName\":\"Double Room\",\"description\":\"<p>Bright double room.</p>\",\"roomSizeSquare\":22,\"roomSizeUnit\":\"sqm\",\"maxOccupancy\":2,"
                     + "\"bedTypes\":[{\"quantity\":2,\"bedType\":\"Twin bed\"}],"
                     + "\"photos\":[{\"url\":\"https://img.example/" + id + "/room-a.jpg\",\"mainPhoto\":true},{\"url\":\"https://img.example/" + id + "/room-b.jpg\"}]}],"
-                    + "\"address\":\"1 Detail Street\",\"starRating\":4,\"rating\":8.6,\"reviewCount\":77,"
+                    + "\"address\":\"1 Detail Street\"," + starJson + "\"rating\":8.6,\"reviewCount\":77,"
                     + "\"location\":{\"latitude\":28.09,\"longitude\":-16.73}}}");
         } else {
             respond(ex, 404, "{\"error\":{\"code\":404,\"message\":\"stub: unexpected endpoint\"}}");
@@ -124,6 +131,7 @@ final class LiteApiStubServer {
             m.put("id", h.id()).put("name", h.name()).put("latitude", h.lat()).put("longitude", h.lon());
             m.put("main_photo", "https://img.example/" + h.id() + ".jpg").put("rating", 4.2).put("review_count", 33);
             m.put("city_name", "Testville").put("country_code", "es");
+            if (h.stars() > 0) m.put("stars", h.stars());
         }
         var root = M.createObjectNode();
         root.set("data", data);

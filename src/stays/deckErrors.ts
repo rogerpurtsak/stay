@@ -5,6 +5,8 @@ export type DeckErrorView = {
   message: string;
   /** Show "Try again". Otherwise the user has to fix the trip (create a new one). */
   retryable: boolean;
+  /** The trip is gone (deleted by its owner): the only way out is back to My Trips. */
+  tripGone?: boolean;
 };
 
 /** Maps a failed deck/refresh call to something the user can act on. Never suggests the data is merely empty. */
@@ -39,6 +41,19 @@ export function describeDeckError(error: unknown): DeckErrorView {
         return {
           title: 'Stay search is temporarily unavailable',
           message: 'We couldn’t reach the accommodation provider. Nothing was lost — try again in a moment.',
+          retryable: true,
+        };
+      case 'TRIP_DELETED':
+        return {
+          title: 'This trip was deleted',
+          message: 'Its owner deleted it, so its stays and votes are no longer available.',
+          retryable: false,
+          tripGone: true,
+        };
+      case 'TRIP_CHANGED':
+        return {
+          title: 'The trip just changed',
+          message: 'Someone edited this trip while we were searching. Try again to see the new stays.',
           retryable: true,
         };
       case 'NOT_A_TRIP_MEMBER':

@@ -72,6 +72,7 @@ export function afterAuth(
 export function joinErrorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.status === 404) return 'No trip found with that code. Check the code and try again.';
+    if (e.status === 410 || e.code === 'TRIP_DELETED') return 'This trip was deleted by its owner.';
     if (e.status === 0) return e.message;
   }
   return (e as { message?: string })?.message ?? 'Could not join the trip. Try again.';

@@ -70,3 +70,9 @@ describe('messages', () => {
     expect(normalizeInviteCode('  Ab C1 23\n')).toBe('abc123');
   });
 });
+
+describe('deleted trips (#57)', () => {
+  it('an invite for a deleted trip says so instead of "not found"', () => {
+    expect(joinErrorMessage(new ApiError('This trip was deleted by its owner', 410, 'TRIP_DELETED'))).toBe('This trip was deleted by its owner.');
+  });
+});
