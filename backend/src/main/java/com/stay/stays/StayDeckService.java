@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -75,6 +76,30 @@ public class StayDeckService {
             return buildDeck(s.trip(), user, s.candidates());
         }
         return buildDeck(trip, user, candidates);
+    }
+
+    /** Per-person nightly prices behind the budget slider: currency, party size and one price per priced stay. */
+    public record PriceList(String currency, int guests, List<BigDecimal> prices) {}
+
+    /**
+     * The current per-person nightly price of every bookable property in the trip's deck, ascending, ignoring the
+     * filters and anyone's swipes, so the slider shows the same range to every member. Searches first if needed.
+     */
+    public PriceList prices(User user, UUID tripId) {
+        Trip trip = access.requireMember(tripId, user);
+        List<UUID> candidates = store.candidateIds(tripId);
+        if (candidates.isEmpty() || trip.getDeckSearchedVersion() < trip.getDeckVersion()) {
+            Searched s = searchAndPersist(trip, false);
+            trip = s.trip();
+            candidates = s.candidates();
+        }
+        String currency = criteriaFactory.currency();
+        List<BigDecimal> prices = view.forIds(trip, candidates).stream()
+                .map(s -> DeckFilters.perPerson(s, currency))
+                .filter(java.util.Objects::nonNull)
+                .sorted()
+                .toList();
+        return new PriceList(currency, trip.getGuests(), prices);
     }
 
     /** Explicit refresh: re-quotes, appends newly found properties, never drops or re-deals existing ones. */

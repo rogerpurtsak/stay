@@ -24,6 +24,8 @@ export type Stay = {
   currency: string | null;
   /** Whole party, whole stay. */
   priceTotal: number | null;
+  /** Whole stay / nights / the trip's guests; what the budget filter compares. Null without a current price. */
+  pricePerPersonNight?: number | null;
   priceCheckedAt: string | null;
   quoteStatus: QuoteStatus;
   nights: number | null;

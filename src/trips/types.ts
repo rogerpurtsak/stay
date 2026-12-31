@@ -1,8 +1,9 @@
 export type TripSort = 'RECOMMENDED' | 'PRICE_ASC';
 
 export type TripFilters = {
-  /** Budget per night in `currency`; null = any price. */
-  maxPricePerNight: number | null;
+  /** Budget range per person per night (whole stay / nights / guests) in `currency`; null = no bound. */
+  minPricePerPerson: number | null;
+  maxPricePerPerson: number | null;
   /** Minimum star class 1–5; null = any. */
   minStars: number | null;
   sort: TripSort;

@@ -149,10 +149,17 @@ class SandboxTripEditIntegrationTest extends IntegrationTestBase {
         Trip t = createTrip(a, trip(100));
         assertThat(getJson(a, "/api/trips/" + t.id() + "/stays")).hasSize(4);
 
-        send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("maxPricePerNight", 100));
+        send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("maxPricePerPerson", 50));
         assertThat(names(getJson(a, "/api/trips/" + t.id() + "/stays"))).containsExactly("Near One", "Far Away", "Extra Hotel");
 
-        send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("maxPricePerNight", 100, "minStars", 4));
+        // 3 nights, 2 guests: €90/night is €45 per person per night
+        send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("minPricePerPerson", 40, "maxPricePerPerson", 80));
+        assertThat(names(getJson(a, "/api/trips/" + t.id() + "/stays"))).containsExactly("Near One", "Near Two");
+        List<Double> pp = new ArrayList<>();
+        getJson(a, "/api/trips/" + t.id() + "/stays/prices").get("prices").forEach(n -> pp.add(n.asDouble()));
+        assertThat(pp).containsExactly(30.0, 35.0, 45.0, 75.0);
+
+        send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("maxPricePerPerson", 50, "minStars", 4));
         assertThat(names(getJson(a, "/api/trips/" + t.id() + "/stays"))).containsExactly("Near One");  // Extra has no star class
 
         send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("sort", "PRICE_ASC"));
@@ -162,7 +169,7 @@ class SandboxTripEditIntegrationTest extends IntegrationTestBase {
 
         // after the quote TTL a budget cannot be checked: the card stays (price expired) instead of disappearing
         coordinator.clear();
-        send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("maxPricePerNight", 100));
+        send(put("/api/trips/" + t.id() + "/filters"), a, Map.of("maxPricePerPerson", 50));
         JsonNode expired = getJson(a, "/api/trips/" + t.id() + "/stays");
         assertThat(expired).hasSize(4);
         assertThat(expired.get(0).get("quoteStatus").asText()).isEqualTo("EXPIRED");

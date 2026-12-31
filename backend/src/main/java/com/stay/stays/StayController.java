@@ -33,6 +33,12 @@ public class StayController {
         return toResponse(deckService.refresh(user, tripId));
     }
 
+    /** Per-person nightly prices of the trip's deck, for the budget range slider. */
+    @GetMapping("/prices")
+    public StayDeckService.PriceList prices(@PathVariable UUID tripId, @AuthenticationPrincipal User user) {
+        return deckService.prices(user, tripId);
+    }
+
     @GetMapping("/{stayId}")
     public StayResponse getStay(@PathVariable UUID tripId, @PathVariable UUID stayId,
                                 @AuthenticationPrincipal User user) {

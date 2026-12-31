@@ -140,7 +140,8 @@ Trip Room has a single **⋯** menu: *Edit trip* and *Delete trip* (owner), *Lea
 | Endpoint | Who | What |
 |---|---|---|
 | `PATCH /api/trips/{id}` | owner (`403 TRIP_OWNER_ONLY` otherwise) | Any of `startDate`, `endDate`, `guests`, `radiusKm`, or a new destination as `locationName` + `latitude` + `longitude`. Validated like a new trip. Returns `{trip, changed, votesReset, removedStays}` |
-| `PUT /api/trips/{id}/filters` | any member | `{maxPricePerNight, minStars, sort}`: budget per night in the display currency, 1–5 stars, `RECOMMENDED` or `PRICE_ASC`. `null`/omitted clears a filter |
+| `PUT /api/trips/{id}/filters` | any member | `{minPricePerPerson, maxPricePerPerson, minStars, sort}`: budget range per person per night (whole-stay price ÷ nights ÷ guests) in the display currency, either bound optional; 1–5 stars; `RECOMMENDED` or `PRICE_ASC`. `null`/omitted clears a filter |
+| `GET /api/trips/{id}/stays/prices` | any member | `{currency, guests, prices}`: the current per-person nightly price of every stay in the trip's deck, ascending, ignoring filters and swipes (drives the budget slider) |
 | `DELETE /api/trips/{id}` | owner | Soft delete |
 
 - **Dates, destination or guests changed → everyone's votes, likes and matches are reset** (prices, availability and the offered
@@ -176,7 +177,7 @@ grep -o '{"event".*' backend.log | jq .     # or point a log aggregator at the a
 | `match_created` | the like that first brings a stay to 2 likes in a trip | `tripId`, `stayId`, `userId` (who completed it), `likeCount`, `memberCount`, `source` |
 | `booking_button_clicked` | the app reports a tap on a stay's booking link (`POST /api/trips/{id}/events`) | `tripId`, `userId`, `stayId`, `source` |
 | `trip_updated` | the owner changed something that affects the search | `tripId`, `userId`, `changed` (e.g. `dates,radius`), `votesReset`, `removedStays` |
-| `trip_filters_changed` | a member changed the shared filters | `tripId`, `userId`, `maxPricePerNight`, `minStars`, `sort`, `currency` |
+| `trip_filters_changed` | a member changed the shared filters | `tripId`, `userId`, `minPricePerPerson`, `maxPricePerPerson`, `minStars`, `sort`, `currency` |
 | `trip_deleted` | the owner deleted the trip | `tripId`, `userId`, `memberCount` |
 
 - `match_created` is emitted **exactly once per (trip, stay)**: the `trip_matches` table (V7) records the first match with a primary key, so

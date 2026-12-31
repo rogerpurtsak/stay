@@ -135,9 +135,10 @@ public class TripManagementService {
         lock(tripId);
         Trip trip = access.requireMember(tripId, user);
 
-        BigDecimal budget = r.maxPricePerNight();
-        if (budget != null && (budget.signum() <= 0 || budget.compareTo(MAX_BUDGET) > 0)) {
-            throw new IllegalArgumentException("maxPricePerNight must be between 0 and " + MAX_BUDGET);
+        BigDecimal minPrice = budget(r.minPricePerPerson(), "minPricePerPerson");
+        BigDecimal maxPrice = budget(r.maxPricePerPerson(), "maxPricePerPerson");
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new IllegalArgumentException("minPricePerPerson cannot be above maxPricePerPerson");
         }
         if (r.minStars() != null && (r.minStars() < 1 || r.minStars() > 5)) {
             throw new IllegalArgumentException("minStars must be between 1 and 5");
@@ -146,15 +147,15 @@ public class TripManagementService {
         if (!sort.equals("RECOMMENDED") && !sort.equals("PRICE_ASC")) {
             throw new IllegalArgumentException("sort must be RECOMMENDED or PRICE_ASC");
         }
-        BigDecimal normalizedBudget = budget == null ? null : budget.setScale(2, java.math.RoundingMode.HALF_UP);
-
-        boolean same = same(normalizedBudget, trip.getFilterMaxPricePerNight())
+        boolean same = same(minPrice, trip.getFilterMinPricePerPerson())
+                && same(maxPrice, trip.getFilterMaxPricePerPerson())
                 && Objects.equals(r.minStars(), trip.getFilterMinStars())
                 && sort.equals(trip.getFilterSort());
         String currency = criteria.currency();
         if (same) return TripFilters.of(trip, currency);
 
-        trip.setFilterMaxPricePerNight(normalizedBudget);
+        trip.setFilterMinPricePerPerson(minPrice);
+        trip.setFilterMaxPricePerPerson(maxPrice);
         trip.setFilterMinStars(r.minStars());
         trip.setFilterSort(sort);
         trip.setUpdatedAt(Instant.now(clock));
@@ -164,7 +165,7 @@ public class TripManagementService {
         changeLog.record(tripId, user.getDisplayName(), TripChangeLog.FILTERS_CHANGED,
                 user.getDisplayName() + (result.active() ? " changed the filters: " + describeFilters(result) : " cleared the filters"));
         analytics.emit(AnalyticsEvent.TRIP_FILTERS_CHANGED, fields(
-                "tripId", tripId, "userId", user.getId(), "maxPricePerNight", normalizedBudget,
+                "tripId", tripId, "userId", user.getId(), "minPricePerPerson", minPrice, "maxPricePerPerson", maxPrice,
                 "minStars", r.minStars(), "sort", sort, "currency", currency));
         return result;
     }
@@ -209,6 +210,14 @@ public class TripManagementService {
         return outside.size();
     }
 
+    private static BigDecimal budget(BigDecimal v, String name) {
+        if (v == null) return null;
+        if (v.signum() <= 0 || v.compareTo(MAX_BUDGET) > 0) {
+            throw new IllegalArgumentException(name + " must be between 0 and " + MAX_BUDGET);
+        }
+        return v.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     private static boolean same(BigDecimal a, BigDecimal b) {
         return a == null ? b == null : b != null && a.compareTo(b) == 0;
     }
@@ -227,7 +236,10 @@ public class TripManagementService {
 
     static String describeFilters(TripFilters f) {
         List<String> parts = new ArrayList<>();
-        if (f.maxPricePerNight() != null) parts.add("up to " + money(f.maxPricePerNight(), f.currency()) + "/night");
+        BigDecimal lo = f.minPricePerPerson(), hi = f.maxPricePerPerson();
+        if (lo != null && hi != null) parts.add(money(lo, f.currency()) + "–" + money(hi, f.currency()) + " per person/night");
+        else if (lo != null) parts.add("from " + money(lo, f.currency()) + " per person/night");
+        else if (hi != null) parts.add("up to " + money(hi, f.currency()) + " per person/night");
         if (f.minStars() != null) parts.add(f.minStars() + "★+");
         if ("PRICE_ASC".equals(f.sort())) parts.add("cheapest first");
         return String.join(" · ", parts);

@@ -51,8 +51,12 @@ public class Trip {
 
     private Instant deletedAt;
 
-    @Column(name = "filter_max_price_per_night")
-    private BigDecimal filterMaxPricePerNight;
+    /** Budget range per person per night in the display currency (null = no bound). */
+    @Column(name = "filter_min_price_per_person")
+    private BigDecimal filterMinPricePerPerson;
+
+    @Column(name = "filter_max_price_per_person")
+    private BigDecimal filterMaxPricePerPerson;
 
     @Column(name = "filter_min_stars")
     private Integer filterMinStars;
@@ -94,8 +98,10 @@ public class Trip {
     public Instant getDeletedAt() { return deletedAt; }
     public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
     public boolean isDeleted() { return deletedAt != null; }
-    public BigDecimal getFilterMaxPricePerNight() { return filterMaxPricePerNight; }
-    public void setFilterMaxPricePerNight(BigDecimal v) { this.filterMaxPricePerNight = v; }
+    public BigDecimal getFilterMinPricePerPerson() { return filterMinPricePerPerson; }
+    public void setFilterMinPricePerPerson(BigDecimal v) { this.filterMinPricePerPerson = v; }
+    public BigDecimal getFilterMaxPricePerPerson() { return filterMaxPricePerPerson; }
+    public void setFilterMaxPricePerPerson(BigDecimal v) { this.filterMaxPricePerPerson = v; }
     public Integer getFilterMinStars() { return filterMinStars; }
     public void setFilterMinStars(Integer v) { this.filterMinStars = v; }
     public String getFilterSort() { return filterSort; }

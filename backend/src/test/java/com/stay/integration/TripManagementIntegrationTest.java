@@ -96,7 +96,8 @@ class TripManagementIntegrationTest extends IntegrationTestBase {
         assertThat(detail.get("latitude").decimalValue()).isEqualByComparingTo("28.092");
         assertThat(detail.get("filters").get("sort").asText()).isEqualTo("RECOMMENDED");
         assertThat(detail.get("filters").get("currency").asText()).isEqualTo("EUR");
-        assertThat(detail.get("filters").get("maxPricePerNight").isNull()).isTrue();
+        assertThat(detail.get("filters").get("minPricePerPerson").isNull()).isTrue();
+        assertThat(detail.get("filters").get("maxPricePerPerson").isNull()).isTrue();
     }
 
     @Test
@@ -203,14 +204,15 @@ class TripManagementIntegrationTest extends IntegrationTestBase {
         join(member, trip);
         JsonNode full = deck(member, trip);
         String liked = null;
-        for (JsonNode s : full) if (s.get("priceFrom").decimalValue().compareTo(BigDecimal.valueOf(100)) > 0) { liked = s.get("id").asText(); break; }
+        for (JsonNode s : full) if (s.get("pricePerPersonNight").decimalValue().compareTo(BigDecimal.valueOf(50)) > 0) { liked = s.get("id").asText(); break; }
         assertThat(liked).as("seed data has a stay above the budget").isNotNull();
         swipe(member, trip, liked, true);
 
         var res = send(put("/api/trips/" + trip.id() + "/filters"), member,
-                Map.of("maxPricePerNight", 100, "minStars", 4, "sort", "PRICE_ASC"));
+                Map.of("minPricePerPerson", 20, "maxPricePerPerson", 50, "minStars", 4, "sort", "PRICE_ASC"));
         assertThat(res.getStatus()).isEqualTo(200);
-        assertThat(body(res).get("maxPricePerNight").decimalValue()).isEqualByComparingTo("100");
+        assertThat(body(res).get("maxPricePerPerson").decimalValue()).isEqualByComparingTo("50");
+        assertThat(body(res).get("minPricePerPerson").decimalValue()).isEqualByComparingTo("20");
         assertThat(getJson(owner, "/api/trips/" + trip.id()).get("filters").get("minStars").asInt()).isEqualTo(4);
 
         var deckRes = mvc.perform(auth(get("/api/trips/" + trip.id() + "/stays"), owner)).andReturn().getResponse();
@@ -220,7 +222,10 @@ class TripManagementIntegrationTest extends IntegrationTestBase {
         assertThat(filtered.size()).isPositive();
         BigDecimal previous = BigDecimal.ZERO;
         for (JsonNode s : filtered) {
-            assertThat(s.get("priceFrom").decimalValue()).isLessThanOrEqualTo(BigDecimal.valueOf(100));
+            assertThat(s.get("pricePerPersonNight").decimalValue()).isBetween(BigDecimal.valueOf(20), BigDecimal.valueOf(50));
+            // 2 guests: per person per night is the whole stay / nights / 2
+            assertThat(s.get("pricePerPersonNight").decimalValue()).isEqualByComparingTo(
+                    s.get("priceTotal").decimalValue().divide(BigDecimal.valueOf(6), 2, java.math.RoundingMode.HALF_UP));
             assertThat(s.get("starRating").asInt()).isGreaterThanOrEqualTo(4);
             assertThat(s.get("priceTotal").decimalValue()).isGreaterThanOrEqualTo(previous);   // cheapest first
             previous = s.get("priceTotal").decimalValue();
@@ -228,13 +233,13 @@ class TripManagementIntegrationTest extends IntegrationTestBase {
         assertThat(getJson(member, "/api/trips/" + trip.id() + "/liked")).hasSize(1);      // likes are not filtered
 
         assertThat(getJson(owner, "/api/trips/" + trip.id() + "/activity").toString())
-                .contains("changed the filters: up to €100/night · 4★+ · cheapest first");
+                .contains("changed the filters: €20–€50 per person/night · 4★+ · cheapest first");
         JsonNode e = events(trip, "trip_filters_changed").get(0);
         assertThat(e.get("minStars").asInt()).isEqualTo(4);
         assertThat(e.get("sort").asText()).isEqualTo("PRICE_ASC");
 
         // same filters again: no new change; clearing them restores the deck
-        send(put("/api/trips/" + trip.id() + "/filters"), owner, Map.of("maxPricePerNight", 100.00, "minStars", 4, "sort", "price_asc"));
+        send(put("/api/trips/" + trip.id() + "/filters"), owner, Map.of("minPricePerPerson", 20.00, "maxPricePerPerson", 50.0, "minStars", 4, "sort", "price_asc"));
         assertThat(events(trip, "trip_filters_changed")).hasSize(1);
         send(put("/api/trips/" + trip.id() + "/filters"), owner, Map.of());
         var cleared = mvc.perform(auth(get("/api/trips/" + trip.id() + "/stays"), owner)).andReturn().getResponse();
@@ -249,8 +254,9 @@ class TripManagementIntegrationTest extends IntegrationTestBase {
         Account outsider = register();
         Trip trip = createTrip(a, tripBody(inDays(30), inDays(33), 2));
         String path = "/api/trips/" + trip.id() + "/filters";
-        assertThat(send(put(path), a, Map.of("maxPricePerNight", 0)).getStatus()).isEqualTo(400);
-        assertThat(send(put(path), a, Map.of("maxPricePerNight", -5)).getStatus()).isEqualTo(400);
+        assertThat(send(put(path), a, Map.of("maxPricePerPerson", 0)).getStatus()).isEqualTo(400);
+        assertThat(send(put(path), a, Map.of("minPricePerPerson", -5)).getStatus()).isEqualTo(400);
+        assertThat(send(put(path), a, Map.of("minPricePerPerson", 80, "maxPricePerPerson", 50)).getStatus()).isEqualTo(400);
         assertThat(send(put(path), a, Map.of("minStars", 6)).getStatus()).isEqualTo(400);
         assertThat(send(put(path), a, Map.of("sort", "RANDOM")).getStatus()).isEqualTo(400);
         assertThat(send(put(path), outsider, Map.of("minStars", 3)).getStatus()).isEqualTo(403);
@@ -314,5 +320,30 @@ class TripManagementIntegrationTest extends IntegrationTestBase {
         assertThat(send(get("/api/trips/join/" + old.inviteCode()), null, null).getStatus()).isEqualTo(404);
         assertThat(send(get("/api/trips/join/" + recent.inviteCode()), null, null).getStatus()).isEqualTo(410);   // still within 30 days
         assertThat(send(get("/api/trips/" + live.id()), owner, null).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void priceListIsPerPersonPerNightAscendingAndIgnoresFiltersAndSwipes() throws Exception {
+        Account owner = register();
+        Account member = register();
+        Trip trip = createTrip(owner, tripBody(inDays(30), inDays(33), 2));
+        join(member, trip);
+        String path = "/api/trips/" + trip.id() + "/stays/prices";
+        assertThat(send(get(path), register(), Map.of()).getStatus()).isEqualTo(403);
+
+        JsonNode p = getJson(member, path);                         // works before anyone opened the deck
+        assertThat(p.get("currency").asText()).isEqualTo("EUR");
+        assertThat(p.get("guests").asInt()).isEqualTo(2);
+        List<BigDecimal> prices = new java.util.ArrayList<>();
+        p.get("prices").forEach(n -> prices.add(n.decimalValue()));
+        JsonNode deck = deck(owner, trip);
+        assertThat(prices).hasSize(deck.size()).isSorted();
+        List<BigDecimal> fromDeck = new java.util.ArrayList<>();
+        deck.forEach(s -> fromDeck.add(s.get("pricePerPersonNight").decimalValue()));
+        assertThat(prices).containsExactlyInAnyOrderElementsOf(fromDeck);
+
+        swipe(owner, trip, deck.get(0).get("id").asText(), false);
+        send(put("/api/trips/" + trip.id() + "/filters"), owner, Map.of("maxPricePerPerson", 1));
+        assertThat(getJson(member, path).get("prices")).hasSize(prices.size());
     }
 }

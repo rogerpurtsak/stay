@@ -178,7 +178,7 @@ export default function TripRoomScreen() {
       },
     ]);
 
-  const saveFilters = async (f: Pick<TripFilters, 'maxPricePerNight' | 'minStars' | 'sort'>) => {
+  const saveFilters = async (f: Omit<TripFilters, 'currency'>) => {
     const updated = await apiClient.put<TripFilters>(`/api/trips/${tripId}/filters`, f);
     setTrip(t => (t ? { ...t, filters: updated } : t));
   };
@@ -331,7 +331,7 @@ export default function TripRoomScreen() {
     </ScrollView>
     <BottomNavBar active="trips" />
     <ActionSheet visible={menuOpen} title={trip.locationName} items={menu} onClose={() => setMenuOpen(false)} />
-    <TripFiltersSheet visible={filtersOpen} filters={trip.filters} onClose={() => setFiltersOpen(false)} onSave={saveFilters} />
+    <TripFiltersSheet tripId={tripId} guests={trip.guests} visible={filtersOpen} filters={trip.filters} onClose={() => setFiltersOpen(false)} onSave={saveFilters} />
     </View>
   );
 }

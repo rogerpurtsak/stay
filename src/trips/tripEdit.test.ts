@@ -1,8 +1,8 @@
 import { ApiError } from '../api/errors';
-import { budgetLabel, diffTrip, draftOf, filtersActive, filtersSummary, isTripDeleted, starsLabel, tripActions } from './tripEdit';
+import { diffTrip, draftOf, filtersActive, filtersSummary, isTripDeleted, starsLabel, tripActions } from './tripEdit';
 import { TripDetail, TripFilters } from './types';
 
-const noFilters: TripFilters = { maxPricePerNight: null, minStars: null, sort: 'RECOMMENDED', currency: 'EUR' };
+const noFilters: TripFilters = { minPricePerPerson: null, maxPricePerPerson: null, minStars: null, sort: 'RECOMMENDED', currency: 'EUR' };
 const trip: TripDetail = {
   tripId: 't1', inviteCode: 'abc123', locationName: 'Tallinn, Estonia', guests: 2,
   startDate: '2027-05-01', endDate: '2027-05-04', members: [], radiusKm: 10,
@@ -35,15 +35,15 @@ describe('filters', () => {
   it('summarises only active filters', () => {
     expect(filtersSummary(noFilters)).toBeNull();
     expect(filtersActive(noFilters)).toBe(false);
-    expect(filtersSummary({ ...noFilters, maxPricePerNight: 150, minStars: 4, sort: 'PRICE_ASC' }))
-      .toBe('≤ €150/night · 4★+ · Cheapest first');
+    expect(filtersSummary({ ...noFilters, minPricePerPerson: 40, maxPricePerPerson: 120, minStars: 4, sort: 'PRICE_ASC' }))
+      .toBe('€40 – €120 / person · 4★+ · Cheapest first');
+    expect(filtersSummary({ ...noFilters, maxPricePerPerson: 80 })).toBe('Up to €80 / person');
+    expect(filtersSummary({ ...noFilters, minPricePerPerson: 80 })).toBe('From €80 / person');
     expect(filtersSummary({ ...noFilters, sort: 'PRICE_ASC' })).toBe('Cheapest first');
-    expect(filtersSummary({ ...noFilters, currency: 'SEK', maxPricePerNight: 900 })).toBe('≤ SEK 900/night');
+    expect(filtersSummary({ ...noFilters, currency: 'SEK', maxPricePerPerson: 900 })).toBe('Up to SEK 900 / person');
   });
 
   it('labels the options', () => {
-    expect(budgetLabel(null, 'EUR')).toBe('Any');
-    expect(budgetLabel(100, 'USD')).toBe('≤ $100');
     expect(starsLabel(null)).toBe('Any');
     expect(starsLabel(4)).toBe('4★+');
     expect(starsLabel(5)).toBe('5★');

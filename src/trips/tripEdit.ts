@@ -1,5 +1,6 @@
 import { ApiError } from '../api/errors';
 import { TripDetail, TripDraft, TripFilters } from './types';
+import { budgetRangeLabel } from './priceRange';
 
 export function draftOf(trip: TripDetail): TripDraft {
   return {
@@ -45,31 +46,21 @@ export function diffTrip(original: TripDraft, draft: TripDraft): { patch: TripPa
   };
 }
 
-/** Preset budgets per night (in the trip's currency). null = any price. */
-export const BUDGET_OPTIONS: (number | null)[] = [null, 50, 100, 150, 250];
 export const STAR_OPTIONS: (number | null)[] = [null, 3, 4, 5];
-
-export function currencySymbol(currency: string): string {
-  return ({ EUR: '€', USD: '$', GBP: '£' } as Record<string, string>)[currency] ?? `${currency} `;
-}
-
-export function budgetLabel(value: number | null, currency: string): string {
-  return value == null ? 'Any' : `≤ ${currencySymbol(currency)}${value}`;
-}
 
 export function starsLabel(value: number | null): string {
   return value == null ? 'Any' : value === 5 ? '5★' : `${value}★+`;
 }
 
 export function filtersActive(f: TripFilters | null | undefined): boolean {
-  return !!f && (f.maxPricePerNight != null || f.minStars != null || f.sort !== 'RECOMMENDED');
+  return !!f && (f.minPricePerPerson != null || f.maxPricePerPerson != null || f.minStars != null || f.sort !== 'RECOMMENDED');
 }
 
-/** Short chip text for Trip Room, e.g. "≤ €150/night · 4★+ · Cheapest first"; null when no filter is set. */
+/** Short chip text for Trip Room, e.g. "€40 – €120 / person · 4★+ · Cheapest first"; null when no filter is set. */
 export function filtersSummary(f: TripFilters | null | undefined): string | null {
   if (!f || !filtersActive(f)) return null;
   const parts: string[] = [];
-  if (f.maxPricePerNight != null) parts.push(`${budgetLabel(f.maxPricePerNight, f.currency)}/night`);
+  if (f.minPricePerPerson != null || f.maxPricePerPerson != null) parts.push(`${budgetRangeLabel(f, f.currency)} / person`);
   if (f.minStars != null) parts.push(starsLabel(f.minStars));
   if (f.sort === 'PRICE_ASC') parts.push('Cheapest first');
   return parts.join(' · ');

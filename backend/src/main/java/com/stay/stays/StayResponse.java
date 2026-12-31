@@ -48,6 +48,25 @@ public record StayResponse(
 ) {
     public enum QuoteStatus { CURRENT, EXPIRED, UNAVAILABLE, NONE }
 
+    /**
+     * What the stay costs each traveller per night: the whole-stay price / nights / the trip's guests (falls back to
+     * the nightly price / guests). Null without a current price. This is what the budget filter compares.
+     */
+    @com.fasterxml.jackson.annotation.JsonProperty("pricePerPersonNight")
+    public BigDecimal pricePerPersonNight() {
+        if (!QuoteStatus.CURRENT.name().equals(quoteStatus)) return null;
+        int people = guests != null && guests > 0 ? guests : 1;
+        BigDecimal perNight;
+        if (priceTotal != null && nights != null && nights > 0) {
+            perNight = priceTotal.divide(BigDecimal.valueOf(nights), 6, java.math.RoundingMode.HALF_UP);
+        } else if (priceFrom != null) {
+            perNight = priceFrom;
+        } else {
+            return null;
+        }
+        return perNight.divide(BigDecimal.valueOf(people), 2, java.math.RoundingMode.HALF_UP);
+    }
+
     public static StayResponse of(Stay stay, QuoteView quote, boolean bookingAvailable,
                                   com.stay.provider.ProviderRoom roomContent, int guests) {
         List<String> tags = stay.getVibeTags() == null || stay.getVibeTags().isBlank()
