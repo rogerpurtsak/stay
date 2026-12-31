@@ -4,12 +4,17 @@ import { OnboardingData } from './OnboardingScreen';
 
 type Props = {
   onNext: (data: Partial<OnboardingData>) => void;
+  /** Pre-filled values when the step is reused to edit an existing trip. */
+  initial?: Partial<OnboardingData>;
+  submitLabel?: string;
 };
 
 const OPTIONS = [10, 25, 50, 100];
 
-export default function StepRadius({ onNext }: Props) {
-  const [radiusKm, setRadiusKm] = useState(25);
+export default function StepRadius({ onNext, initial, submitLabel = 'Next' }: Props) {
+  const [radiusKm, setRadiusKm] = useState(initial?.radiusKm ?? 25);
+  // an existing trip may have a radius that is not one of the presets
+  const options = OPTIONS.includes(radiusKm) ? OPTIONS : [...OPTIONS, radiusKm].sort((a, b) => a - b);
 
   return (
     <View className="flex-1">
@@ -17,7 +22,7 @@ export default function StepRadius({ onNext }: Props) {
       <Text className="text-gray-500 mb-8">How far from the city center?</Text>
 
       <View className="gap-3 mb-8">
-        {OPTIONS.map(r => (
+        {options.map(r => (
           <TouchableOpacity
             key={r}
             onPress={() => setRadiusKm(r)}
@@ -36,7 +41,7 @@ export default function StepRadius({ onNext }: Props) {
         onPress={() => onNext({ radiusKm })}
         className="py-4 rounded-2xl items-center bg-black"
       >
-        <Text className="font-semibold text-base text-white">Next</Text>
+        <Text className="font-semibold text-base text-white">{submitLabel}</Text>
       </TouchableOpacity>
     </View>
   );

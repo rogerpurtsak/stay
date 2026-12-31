@@ -32,7 +32,11 @@ export function priceSummary(stay: Stay): PriceSummary {
 
   if (status === 'CURRENT' && stay.priceTotal != null) {
     const nights = stay.nights && stay.nights > 0 ? stay.nights : null;
-    const nightly = stay.priceFrom != null ? `≈ ${formatMoney(stay.priceFrom, stay.currency)} / night` : null;
+    // with several guests show what each one pays, the same figure the budget filter uses
+    const perPerson = stay.guests && stay.guests > 1 && stay.pricePerPersonNight != null
+      ? `≈ ${formatMoney(stay.pricePerPersonNight, stay.currency)} / person / night`
+      : null;
+    const nightly = perPerson ?? (stay.priceFrom != null ? `≈ ${formatMoney(stay.priceFrom, stay.currency)} / night` : null);
     const secondary = [nightly, nights ? `${nights} night${nights === 1 ? '' : 's'}` : null]
       .filter(Boolean)
       .join(' · ');

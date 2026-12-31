@@ -33,6 +33,12 @@ describe('priceSummary', () => {
     expect(p.hasPrice).toBe(true);
   });
 
+  it('with several guests shows the per-person nightly price the budget filter uses', () => {
+    expect(priceSummary({ ...base, guests: 2, pricePerPersonNight: 50 }).secondary).toBe('≈ €50 / person / night · 6 nights');
+    expect(priceSummary({ ...base, guests: 1, pricePerPersonNight: 100 }).secondary).toBe('≈ €100 / night · 6 nights');
+    expect(priceSummary({ ...base, guests: 2, pricePerPersonNight: null }).secondary).toBe('≈ €100 / night · 6 nights');
+  });
+
   it('is currency-aware, not hardcoded to euros', () => {
     const p = priceSummary({ ...base, currency: 'USD', priceTotal: 1234.5, priceFrom: 205.75 });
     expect(p.primary).toBe('$1,234.50 total');

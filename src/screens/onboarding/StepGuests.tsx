@@ -4,13 +4,16 @@ import { OnboardingData } from './OnboardingScreen';
 
 type Props = {
   onNext: (data: Partial<OnboardingData>) => void;
+  /** Pre-filled values when the step is reused to edit an existing trip. */
+  initial?: Partial<OnboardingData>;
+  submitLabel?: string;
 };
 
 // One room for the whole party (MVP), so the number is capped.
 const MAX_GUESTS = 10;
 
-export default function StepGuests({ onNext }: Props) {
-  const [guests, setGuests] = useState(2);
+export default function StepGuests({ onNext, initial, submitLabel = 'Next' }: Props) {
+  const [guests, setGuests] = useState(initial?.guests ?? 2);
 
   return (
     <View className="flex-1">
@@ -39,7 +42,7 @@ export default function StepGuests({ onNext }: Props) {
         onPress={() => onNext({ guests })}
         className="py-4 rounded-2xl items-center bg-black"
       >
-        <Text className="font-semibold text-base text-white">Next</Text>
+        <Text className="font-semibold text-base text-white">{submitLabel}</Text>
       </TouchableOpacity>
     </View>
   );

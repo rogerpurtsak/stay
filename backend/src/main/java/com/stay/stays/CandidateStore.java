@@ -59,7 +59,21 @@ public class CandidateStore {
      */
     @Transactional
     public void persist(UUID tripId, SearchResult result, int maxCandidates) {
-        jdbc.sql("SELECT id FROM trips WHERE id = :t FOR UPDATE").param("t", tripId).query(UUID.class).optional();
+        persist(tripId, result, maxCandidates, null);
+    }
+
+    /**
+     * As above, but only if the trip's deck is still at {@code deckVersion} (null = don't check). A search that
+     * started before the trip was edited is discarded instead of filling the new deck with the old dates' or
+     * place's properties. On success the trip is marked as searched for that version.
+     *
+     * @return false if the search was stale (nothing written)
+     */
+    @Transactional
+    public boolean persist(UUID tripId, SearchResult result, int maxCandidates, Integer deckVersion) {
+        Integer current = jdbc.sql("SELECT deck_version FROM trips WHERE id = :t FOR UPDATE")
+                .param("t", tripId).query(Integer.class).optional().orElse(null);
+        if (deckVersion != null && !deckVersion.equals(current)) return false;
 
         StaySource source = result.source();
         Map<String, UUID> ids = new HashMap<>();
@@ -87,6 +101,11 @@ public class CandidateStore {
                             + "ON CONFLICT (trip_id, stay_id) DO NOTHING")
                     .param("t", tripId).param("s", id).param("p", position).update();
         }
+        if (deckVersion != null) {
+            jdbc.sql("UPDATE trips SET deck_searched_version = :v WHERE id = :t")
+                    .param("v", deckVersion).param("t", tripId).update();
+        }
+        return true;
     }
 
     /** Applies lazily fetched details (richer description and photos). Marks the row so it is fetched once. */

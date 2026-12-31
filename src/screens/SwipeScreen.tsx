@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   ActivityIndicator,
   View,
@@ -10,7 +10,7 @@ import {
   Image,
   StyleSheet,
 } from 'react-native';
-import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
+import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList } from '../../App';
@@ -23,6 +23,7 @@ import { galleryUrls, hasExpiredQuotes, ratingLabel, roomSummary } from '../stay
 import BottomNavBar from '../components/BottomNavBar';
 import { createPrefetcher, PREFETCH_AHEAD } from '../stays/prefetch';
 import { exitDuration, releaseDecision, RETURN_SPRING } from '../stays/swipePhysics';
+import { homeState } from '../auth/authFlow';
 
 export { Stay };
 
@@ -61,6 +62,7 @@ export default function SwipeScreen() {
 
   const [stays, setStays] = useState<Stay[]>([]);
   const [totalCandidates, setTotalCandidates] = useState(0);
+  const [hiddenByFilters, setHiddenByFilters] = useState(0);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [detailStay, setDetailStay] = useState<Stay | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,16 +81,18 @@ export default function SwipeScreen() {
   // warms the next cards' photos so they are already decoded when the top card leaves; each URL once per deck
   const prefetcher = useRef(createPrefetcher(url => Image.prefetch(url))).current;
 
-  const applyDeck = (data: Stay[], total: number) => {
+  const applyDeck = (data: Stay[], total: number, hidden: number) => {
     setStays(data);
     setTotalCandidates(total);
+    setHiddenByFilters(hidden);
     setCurrentIndex(0);
     prefetcher.reset();
     prefetcher.ahead(data, 0);
   };
 
-  const loadDeck = async (mode: 'load' | 'refresh') => {
-    if (mode === 'load') setLoading(true); else setRefreshing(true);
+  /** 'quiet' = coming back to the screen: replace the deck without the skeleton (the trip may have been edited). */
+  const loadDeck = async (mode: 'load' | 'refresh' | 'quiet') => {
+    if (mode === 'load') setLoading(true); else if (mode === 'refresh') setRefreshing(true);
     setError(null);
     setVoteError(null);
     try {
@@ -97,7 +101,8 @@ export default function SwipeScreen() {
         ? await apiClient.postWithMeta<Stay[]>(path)
         : await apiClient.getWithMeta<Stay[]>(path);
       const total = Number(headers.get('X-Deck-Total'));
-      applyDeck(data, Number.isFinite(total) ? total : data.length);
+      const hidden = Number(headers.get('X-Deck-Hidden-By-Filters'));
+      applyDeck(data, Number.isFinite(total) ? total : data.length, Number.isFinite(hidden) ? hidden : 0);
     } catch (e) {
       setError(describeDeckError(e));
     } finally {
@@ -109,6 +114,14 @@ export default function SwipeScreen() {
   useEffect(() => {
     loadDeck('load');
   }, []);
+
+  // back on this screen after editing the trip or its filters: show the current deck (cheap: no provider call
+  // unless the trip changed). Skipped while a vote is being saved.
+  const focusedOnce = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (!focusedOnce.current) { focusedOnce.current = true; return; }
+    if (!savingRef.current) loadDeck('quiet');
+  }, []));
 
   // Room photos/beds are loaded lazily for the card that is about to come into view (one call per swipe,
   // never one per card in the deck). Failure just leaves the card with its search-time content.
@@ -226,13 +239,44 @@ export default function SwipeScreen() {
           <Ionicons name="warning-outline" size={52} color="#D1D5DB" />
           <Text style={{ fontSize: 20, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>{error.title}</Text>
           <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>{error.message}</Text>
+          {error.tripGone && (
+            <TouchableOpacity onPress={() => navigation.reset(homeState())} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Back to My Trips</Text>
+            </TouchableOpacity>
+          )}
           {error.retryable && (
             <TouchableOpacity onPress={() => loadDeck('load')} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
               <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Try again</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 12, width: '100%', alignItems: 'center' }}>
-            <Text style={{ color: '#9CA3AF', fontSize: 16 }}>Back to Trip Room</Text>
+          {!error.tripGone && (
+            <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId })} style={{ paddingVertical: 12, width: '100%', alignItems: 'center' }}>
+              <Text style={{ color: '#9CA3AF', fontSize: 16 }}>Back to Trip Room</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        <BottomNavBar active="swipe" />
+      </View>
+    );
+  }
+
+  // the filters hide every card that is left: say so, instead of "nothing found" / "all voted"
+  if (currentIndex >= stays.length && hiddenByFilters > 0) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
+          <Ionicons name="options-outline" size={52} color="#D1D5DB" />
+          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>
+            {stays.length === 0 ? 'No stays match your filters' : 'No more stays match your filters'}
+          </Text>
+          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>
+            {hiddenByFilters} {hiddenByFilters === 1 ? 'stay is' : 'stays are'} hidden by the trip’s budget or star filter.
+          </Text>
+          <TouchableOpacity onPress={() => navigation.navigate('TripRoom', { tripId, openFilters: true })} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Change filters</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => navigation.navigate('Matches', { tripId })} style={{ paddingVertical: 16, paddingHorizontal: 32, width: '100%', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 16 }}>
+            <Text style={{ fontWeight: '600', fontSize: 16 }}>See Matches</Text>
           </TouchableOpacity>
         </View>
         <BottomNavBar active="swipe" />

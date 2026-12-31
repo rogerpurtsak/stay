@@ -31,6 +31,15 @@ public class TripValidator {
     }
 
     public void validate(CreateTripRequest r) {
+        if (r.locationName() == null || r.locationName().isBlank()) {
+            throw new IllegalArgumentException("locationName is required");
+        }
+        if (r.radiusKm() < 1) {
+            throw new IllegalArgumentException("radiusKm must be at least 1");
+        }
+        if (r.guests() < 1) {
+            throw new IllegalArgumentException("guests must be at least 1");
+        }
         boolean hasLat = r.latitude() != null;
         boolean hasLon = r.longitude() != null;
         if (hasLat != hasLon) {

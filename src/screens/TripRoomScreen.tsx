@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,8 +8,9 @@ import {
   ActivityIndicator,
   Share,
   RefreshControl,
+  Alert,
 } from 'react-native';
-import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
+import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList } from '../../App';
@@ -18,18 +19,13 @@ import { galleryUrls } from '../stays/format';
 import { Stay } from '../stays/types';
 import { StayPrice } from '../components/StayPrice';
 import BottomNavBar from '../components/BottomNavBar';
+import { ActionSheet, ActionSheetItem } from '../components/ActionSheet';
+import { TripFiltersSheet } from '../components/TripFiltersSheet';
+import { TripDetail, TripFilters } from '../trips/types';
+import { filtersSummary, isTripDeleted, tripActions } from '../trips/tripEdit';
+import { homeState } from '../auth/authFlow';
 
 type TripRoomRoute = RouteProp<RootStackParamList, 'TripRoom'>;
-
-type TripDetail = {
-  tripId: string;
-  inviteCode: string;
-  locationName: string;
-  guests: number;
-  startDate: string;
-  endDate: string;
-  members: Array<{ id: string; displayName: string; isGuest: boolean }>;
-};
 
 type StayCard = Stay;
 
@@ -48,13 +44,17 @@ function formatDate(iso: string) {
 export default function TripRoomScreen() {
   const route = useRoute<TripRoomRoute>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { tripId } = route.params;
+  const { tripId, openFilters } = route.params;
 
   const [trip, setTrip] = useState<TripDetail | null>(null);
   const [memberLiked, setMemberLiked] = useState<MemberLiked[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(!!openFilters);
+  const loadedOnce = useRef(false);
 
   const load = useCallback(async () => {
     const [tripData, likedData] = await Promise.all([
@@ -65,18 +65,47 @@ export default function TripRoomScreen() {
     setMemberLiked(likedData);
   }, [tripId]);
 
+  // also when the room is already open underneath and is navigated to with openFilters again
   useEffect(() => {
-    setLoading(true);
-    load().catch(() => setError(true)).finally(() => setLoading(false));
-  }, []);
+    if (openFilters) {
+      setFiltersOpen(true);
+      navigation.setParams({ openFilters: undefined });
+    }
+  }, [openFilters]);
+
+  const fail = (e: unknown) => {
+    if (isTripDeleted(e)) setDeleted(true); else setError(true);
+  };
+
+  // reload whenever the room comes back into view (after editing the trip, swiping, …); spinner only the first time
+  useFocusEffect(useCallback(() => {
+    if (!loadedOnce.current) setLoading(true);
+    load()
+      .then(() => { setError(false); loadedOnce.current = true; })
+      .catch(fail)
+      .finally(() => setLoading(false));
+  }, [load]));
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await load().catch(() => {});
+    await load().catch(fail);
     setRefreshing(false);
   };
 
-  if (loading || !trip) {
+  if (deleted) {
+    return (
+      <View className="flex-1 bg-white items-center justify-center px-6">
+        <Ionicons name="trash-outline" size={52} color="#D1D5DB" />
+        <Text className="text-xl font-bold mt-4 mb-2">This trip was deleted</Text>
+        <Text className="text-gray-500 text-center mb-6">Its owner deleted it, so it’s no longer available.</Text>
+        <TouchableOpacity onPress={() => navigation.reset(homeState())} className="bg-black px-8 py-4 rounded-2xl">
+          <Text className="text-white font-semibold">Back to My Trips</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  if (loading && !trip) {
     return (
       <View className="flex-1 bg-white">
         <View className="flex-1 items-center justify-center">
@@ -87,14 +116,14 @@ export default function TripRoomScreen() {
     );
   }
 
-  if (error && !trip) {
+  if (!trip) {
     return (
       <View className="flex-1 bg-white">
         <View className="flex-1 items-center justify-center px-6">
           <Ionicons name="warning-outline" size={52} color="#D1D5DB" />
           <Text className="text-xl font-bold mt-4 mb-2">Couldn't load trip</Text>
           <TouchableOpacity
-            onPress={() => { setError(false); setLoading(true); load().catch(() => setError(true)).finally(() => setLoading(false)); }}
+            onPress={() => { setError(false); setLoading(true); load().catch(fail).finally(() => setLoading(false)); }}
             className="mt-4 bg-black px-8 py-3 rounded-2xl"
           >
             <Text className="text-white font-semibold">Try again</Text>
@@ -110,6 +139,60 @@ export default function TripRoomScreen() {
       message: `Join my trip on Stay!\n\nInvite code: ${trip.inviteCode}\n\nOpen in app: stay://join/${trip.inviteCode}`,
     });
 
+  const confirmDelete = () =>
+    Alert.alert(
+      'Delete this trip?',
+      'It disappears for everyone in the trip, with all votes and matches. The invite code stops working.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete trip',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiClient.delete(`/api/trips/${tripId}`);
+              navigation.reset(homeState());
+            } catch (e: any) {
+              if (isTripDeleted(e)) { navigation.reset(homeState()); return; }
+              Alert.alert('Couldn’t delete the trip', e?.message ?? 'Try again.');
+            }
+          },
+        },
+      ],
+    );
+
+  const confirmLeave = () =>
+    Alert.alert('Leave trip?', `You'll be removed from the ${trip.locationName} trip and your votes are removed.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Leave',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiClient.delete(`/api/trips/${tripId}/members/me`);
+            navigation.reset(homeState());
+          } catch (e: any) {
+            Alert.alert('Couldn’t leave the trip', e?.message ?? 'Try again.');
+          }
+        },
+      },
+    ]);
+
+  const saveFilters = async (f: Omit<TripFilters, 'currency'>) => {
+    const updated = await apiClient.put<TripFilters>(`/api/trips/${tripId}/filters`, f);
+    setTrip(t => (t ? { ...t, filters: updated } : t));
+  };
+
+  const ACTIONS: Record<string, Omit<ActionSheetItem, 'key'>> = {
+    edit: { label: 'Edit trip', icon: 'create-outline', onPress: () => navigation.navigate('EditTrip', { tripId }) },
+    filters: { label: 'Filters', icon: 'options-outline', onPress: () => setFiltersOpen(true) },
+    share: { label: 'Share invite', icon: 'share-outline', onPress: handleShare },
+    leave: { label: 'Leave trip', icon: 'exit-outline', destructive: true, onPress: confirmLeave },
+    delete: { label: 'Delete trip', icon: 'trash-outline', destructive: true, onPress: confirmDelete },
+  };
+  const menu = tripActions(trip.viewerIsOwner).map(key => ({ key, ...ACTIONS[key] }));
+  const filterChip = filtersSummary(trip.filters);
+
   return (
     <View className="flex-1 bg-white">
     <ScrollView
@@ -121,6 +204,9 @@ export default function TripRoomScreen() {
           <Text className="text-gray-400 text-base">← Back</Text>
         </TouchableOpacity>
         <Text className="text-2xl font-bold">Trip Room</Text>
+        <TouchableOpacity onPress={() => setMenuOpen(true)} className="ml-auto p-1" accessibilityLabel="Trip options">
+          <Ionicons name="ellipsis-horizontal" size={24} color="#111827" />
+        </TouchableOpacity>
       </View>
 
       {/* Trip info */}
@@ -139,6 +225,12 @@ export default function TripRoomScreen() {
           <Text className="text-xs text-gray-400 mb-1">Dates</Text>
           <Text className="font-semibold">{formatDate(trip.startDate)} – {formatDate(trip.endDate)}</Text>
         </View>
+        {filterChip && (
+          <TouchableOpacity onPress={() => setFiltersOpen(true)} className="flex-row items-center gap-1 self-start bg-white border border-gray-200 rounded-full px-3 py-1">
+            <Ionicons name="options-outline" size={13} color="#374151" />
+            <Text className="text-xs font-medium text-gray-700">{filterChip}</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Invite code */}
@@ -238,6 +330,8 @@ export default function TripRoomScreen() {
       </View>
     </ScrollView>
     <BottomNavBar active="trips" />
+    <ActionSheet visible={menuOpen} title={trip.locationName} items={menu} onClose={() => setMenuOpen(false)} />
+    <TripFiltersSheet tripId={tripId} guests={trip.guests} visible={filtersOpen} filters={trip.filters} onClose={() => setFiltersOpen(false)} onSave={saveFilters} />
     </View>
   );
 }

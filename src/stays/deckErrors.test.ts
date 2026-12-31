@@ -24,3 +24,21 @@ describe('describeDeckError', () => {
     expect(describeDeckError(new Error('boom')).retryable).toBe(true);
   });
 });
+
+describe('trip management errors (#57)', () => {
+  const { describeDeckError } = require('./deckErrors');
+  const { ApiError } = require('../api/errors');
+
+  it('a deleted trip is final and leads back to My Trips', () => {
+    const v = describeDeckError(new ApiError('This trip was deleted by its owner', 410, 'TRIP_DELETED'));
+    expect(v.title).toBe('This trip was deleted');
+    expect(v.retryable).toBe(false);
+    expect(v.tripGone).toBe(true);
+  });
+
+  it('a trip edited during the search can simply be retried', () => {
+    const v = describeDeckError(new ApiError('changed', 503, 'TRIP_CHANGED'));
+    expect(v.retryable).toBe(true);
+    expect(v.tripGone).toBeFalsy();
+  });
+});
