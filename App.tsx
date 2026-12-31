@@ -41,6 +41,8 @@ export type RootStackParamList = {
 const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['stay://', 'https://stay.app'],
   config: {
+    // a cold-start invite link still has Home underneath it, so Back works and a signed-in user lands in the tabs
+    initialRouteName: 'Home',
     screens: {
       JoinTrip: {
         path: 'join/:inviteCode',

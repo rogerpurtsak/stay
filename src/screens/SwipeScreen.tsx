@@ -21,11 +21,12 @@ import { createSwipeSubmitter } from '../stays/swipeSubmitter';
 import { describeDeckError, DeckErrorView } from '../stays/deckErrors';
 import { galleryUrls, hasExpiredQuotes, ratingLabel, roomSummary } from '../stays/format';
 import BottomNavBar from '../components/BottomNavBar';
+import { createPrefetcher, PREFETCH_AHEAD } from '../stays/prefetch';
+import { exitDuration, releaseDecision, RETURN_SPRING } from '../stays/swipePhysics';
 
 export { Stay };
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.3;
 
 type SwipeScreenRoute = RouteProp<RootStackParamList, 'Swipe'>;
 
@@ -52,15 +53,6 @@ function CardSkeleton() {
   );
 }
 
-const PREFETCH_AHEAD = 3;
-
-function prefetchImages(stays: Stay[], from: number) {
-  // Only the next few cards, first photo each; a failed prefetch must never surface as an error.
-  stays.slice(from, from + PREFETCH_AHEAD).forEach(stay => {
-    const url = galleryUrls(stay)[0];
-    if (url) Image.prefetch(url).catch(() => {});
-  });
-}
 
 export default function SwipeScreen() {
   const route = useRoute<SwipeScreenRoute>();
@@ -84,12 +76,15 @@ export default function SwipeScreen() {
   staysRef.current = stays;
 
   const position = useRef(new Animated.ValueXY()).current;
+  // warms the next cards' photos so they are already decoded when the top card leaves; each URL once per deck
+  const prefetcher = useRef(createPrefetcher(url => Image.prefetch(url))).current;
 
   const applyDeck = (data: Stay[], total: number) => {
     setStays(data);
     setTotalCandidates(total);
     setCurrentIndex(0);
-    prefetchImages(data, 0);
+    prefetcher.reset();
+    prefetcher.ahead(data, 0);
   };
 
   const loadDeck = async (mode: 'load' | 'refresh') => {
@@ -123,7 +118,7 @@ export default function SwipeScreen() {
     apiClient.get<Stay>(`/api/trips/${tripId}/stays/${target.id}`)
       .then(detail => {
         setStays(list => list.map(s => (s.id === detail.id ? { ...s, ...detail } : s)));
-        prefetchImages([detail], 0);
+        prefetcher.stays([detail]);
       })
       .catch(() => {});
   };
@@ -135,10 +130,16 @@ export default function SwipeScreen() {
     onFailed: () => {},
   })).current;
 
-  const springBack = () =>
-    Animated.spring(position, { toValue: { x: 0, y: 0 }, useNativeDriver: false, tension: 40, friction: 6 }).start();
+  // cancelled swipe: carry the release velocity into an underdamped spring for a slight overshoot
+  const springBack = (vx = 0, vy = 0) =>
+    Animated.spring(position, {
+      toValue: { x: 0, y: 0 },
+      velocity: { x: vx, y: vy * 0.3 },
+      useNativeDriver: false,
+      ...RETURN_SPRING,
+    }).start();
 
-  const animateSwipe = (liked: boolean) => {
+  const animateSwipe = (liked: boolean, vx = 0) => {
     if (savingRef.current) return;                 // block overlapping gestures/buttons while a vote is saving
     const stay = staysRef.current[currentIndexRef.current];
     if (!stay) return;
@@ -148,12 +149,12 @@ export default function SwipeScreen() {
     setVoteError(null);
 
     const toX = liked ? SCREEN_WIDTH + 100 : -(SCREEN_WIDTH + 100);
-    Animated.timing(position, { toValue: { x: toX, y: 0 }, duration: 250, useNativeDriver: false }).start(async () => {
+    Animated.timing(position, { toValue: { x: toX, y: 0 }, duration: exitDuration(vx), useNativeDriver: false }).start(async () => {
       const ok = await submitter.submit(stay.id, liked);
       if (ok) {
         position.setValue({ x: 0, y: 0 });
         const next = currentIndexRef.current + 1;
-        prefetchImages(staysRef.current, next + 1);
+        prefetcher.ahead(staysRef.current, next);
         enrichAhead(next + PREFETCH_AHEAD - 1);
         setCurrentIndex(next);
       } else {
@@ -170,10 +171,14 @@ export default function SwipeScreen() {
     onMoveShouldSetPanResponder: (_, g) => !savingRef.current && Math.abs(g.dx) > 8,
     onPanResponderMove: (_, g) => position.setValue({ x: g.dx, y: g.dy * 0.3 }),
     onPanResponderRelease: (_, g) => {
-      if (savingRef.current) { springBack(); return; }
-      if (g.dx > SWIPE_THRESHOLD) animateSwipe(true);
-      else if (g.dx < -SWIPE_THRESHOLD) animateSwipe(false);
-      else springBack();
+      if (savingRef.current) { springBack(g.vx, g.vy); return; }
+      const decision = releaseDecision(g.dx, g.vx, SCREEN_WIDTH);
+      if (decision === 'like') animateSwipe(true, g.vx);
+      else if (decision === 'pass') animateSwipe(false, g.vx);
+      else springBack(g.vx, g.vy);
+    },
+    onPanResponderTerminate: (_, g) => {
+      if (!savingRef.current) springBack(g.vx, g.vy);
     },
   })).current;
 
@@ -240,9 +245,9 @@ export default function SwipeScreen() {
       <View style={{ flex: 1, backgroundColor: '#fff' }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
           <Ionicons name="home-outline" size={52} color="#D1D5DB" />
-          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>No available properties</Text>
+          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>No stays found nearby</Text>
           <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>
-            Nothing is available for your dates, party size and area right now. Check again later, or create a trip with different dates or a wider radius.
+            Nothing is available for your dates, party size and area right now. Search again later, or create a trip with different dates or a wider radius.
           </Text>
           <TouchableOpacity onPress={() => loadDeck('refresh')} disabled={refreshing} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12, opacity: refreshing ? 0.6 : 1 }}>
             {refreshing ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>Search again</Text>}
@@ -261,8 +266,10 @@ export default function SwipeScreen() {
       <View style={{ flex: 1, backgroundColor: '#fff' }}>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 }}>
           <Ionicons name="checkmark-circle-outline" size={52} color="#D1D5DB" />
-          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>You've seen them all</Text>
-          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>Your group can now see which stays everyone liked.</Text>
+          <Text style={{ fontSize: 22, fontWeight: '700', marginTop: 16, marginBottom: 8, textAlign: 'center' }}>No more stays nearby</Text>
+          <Text style={{ color: '#6B7280', textAlign: 'center', marginBottom: 32 }}>
+            You’ve voted on all {totalCandidates} {totalCandidates === 1 ? 'stay' : 'stays'} in this trip. See what your group agrees on, or look for more.
+          </Text>
           <TouchableOpacity onPress={() => navigation.navigate('Matches', { tripId })} style={{ backgroundColor: '#000', paddingVertical: 16, paddingHorizontal: 32, borderRadius: 16, width: '100%', alignItems: 'center', marginBottom: 12 }}>
             <Text style={{ color: '#fff', fontWeight: '600', fontSize: 16 }}>See Matches</Text>
           </TouchableOpacity>

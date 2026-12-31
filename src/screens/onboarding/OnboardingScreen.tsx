@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -11,6 +11,7 @@ import StepVibe from './StepVibe';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { OnboardingData, tripRequestBody } from '../../stays/tripRequest';
+import { createTrip } from '../../auth/authFlow';
 
 export type { OnboardingData };
 export { tripRequestBody };
@@ -24,6 +25,7 @@ export default function OnboardingScreen() {
   const [data, setData] = useState<Partial<OnboardingData>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const creating = useRef(false);   // a double tap on the last step must not create two trips
 
   const next = async (update: Partial<OnboardingData>) => {
     const updated = { ...data, ...update };
@@ -36,24 +38,17 @@ export default function OnboardingScreen() {
     const onboardingData = updated as OnboardingData;
 
     if (user) {
+      if (creating.current) return;
+      creating.current = true;
       setSubmitting(true);
       setError('');
       try {
-        const trip = await apiClient.post<{ tripId: string; inviteCode: string }>(
-          '/api/trips',
-          tripRequestBody(onboardingData),
-        );
-        navigation.navigate('TripLanding', {
-          tripId: trip.tripId,
-          inviteCode: trip.inviteCode,
-          locationName: onboardingData.location,
-          startDate: onboardingData.startDate,
-          endDate: onboardingData.endDate,
-          guests: onboardingData.guests,
-        });
+        // the finished wizard is removed from history: back from the new trip goes to the tabs, not here
+        navigation.reset(await createTrip(apiClient.post, onboardingData));
       } catch (e: any) {
         setError(e?.message ?? 'Something went wrong. Try again.');
       } finally {
+        creating.current = false;
         setSubmitting(false);
       }
     } else {

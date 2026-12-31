@@ -5,7 +5,6 @@ import {
   Image,
   TouchableOpacity,
   ScrollView,
-  Linking,
   ActivityIndicator,
   StyleSheet,
   RefreshControl,
@@ -18,6 +17,7 @@ import { galleryUrls } from '../stays/format';
 import { Stay, StayDetailModal } from '../components/StayDetailModal';
 import { StayPrice } from '../components/StayPrice';
 import { canBook } from '../stays/format';
+import { openStayBooking } from '../stays/bookingLink';
 
 type LikedRoute = RouteProp<RootStackParamList, 'Liked'>;
 
@@ -125,7 +125,7 @@ export default function LikedScreen() {
                   <View className="flex-row gap-2 mt-3">
                     {canBook(stay) && (
                       <TouchableOpacity
-                        onPress={() => stay.bookingUrl && Linking.openURL(stay.bookingUrl)}
+                        onPress={() => openStayBooking(stay, tripId)}
                         className="flex-1 py-2 rounded-xl bg-black items-center"
                       >
                         <Text className="text-white text-xs font-semibold">Book</Text>

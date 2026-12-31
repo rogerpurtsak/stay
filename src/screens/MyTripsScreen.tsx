@@ -100,7 +100,7 @@ export default function MyTripsScreen() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await load().catch(() => {});
+    await load().then(() => setError(false)).catch(() => setError(true));
     setRefreshing(false);
   };
 
@@ -135,6 +135,26 @@ export default function MyTripsScreen() {
     );
   }
 
+  if (error && trips.length === 0) {
+    return (
+      <View className="flex-1 items-center justify-center bg-white px-6">
+        <Ionicons name="cloud-offline-outline" size={52} color="#D1D5DB" />
+        <Text className="text-xl font-bold mt-4 mb-2">Couldn't load your trips</Text>
+        <Text className="text-gray-500 text-center mb-6">Check your connection and try again.</Text>
+        <TouchableOpacity
+          onPress={() => {
+            setLoading(true);
+            setError(false);
+            load().catch(() => setError(true)).finally(() => setLoading(false));
+          }}
+          className="bg-black px-8 py-4 rounded-2xl"
+        >
+          <Text className="text-white font-semibold">Try again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   const created = trips.filter(t => t.isCreator);
   const joined = trips.filter(t => !t.isCreator);
 
@@ -158,6 +178,12 @@ export default function MyTripsScreen() {
               className="mt-6 bg-black px-8 py-4 rounded-2xl"
             >
               <Text className="text-white font-semibold">Create a trip</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('JoinTrip')}
+              className="mt-3 px-8 py-4 rounded-2xl border border-gray-200"
+            >
+              <Text className="font-semibold">Join with a code</Text>
             </TouchableOpacity>
           </View>
         ) : (

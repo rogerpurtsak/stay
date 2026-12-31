@@ -35,6 +35,14 @@ class MigrationUpgradeTest {
                 .param("t", trip).param("u", user).param("s", LocalDate.now()).param("e", LocalDate.now().plusDays(3)).update();
         jdbc.sql("INSERT INTO swipes (id, trip_id, user_id, stay_id, liked) VALUES (gen_random_uuid(), :t, :u, :s, true)")
                 .param("t", trip).param("u", user).param("s", seeded).update();
+        // an existing match (two likes on another seeded stay) must be recorded, not re-announced later
+        UUID friend = UUID.randomUUID();
+        UUID matched = jdbc.sql("SELECT id FROM stays ORDER BY name OFFSET 1 LIMIT 1").query(UUID.class).single();
+        jdbc.sql("INSERT INTO users (id, email, password_hash, display_name) VALUES (:u, 'friend@x.y', 'h', 'Friend')").param("u", friend).update();
+        for (UUID u : new UUID[] { user, friend }) {
+            jdbc.sql("INSERT INTO swipes (id, trip_id, user_id, stay_id, liked) VALUES (gen_random_uuid(), :t, :u, :s, true)")
+                    .param("t", trip).param("u", u).param("s", matched).update();
+        }
 
         // 2. upgrade to the latest schema
         var result = Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
@@ -47,6 +55,9 @@ class MigrationUpgradeTest {
         assertThat(jdbc.sql("SELECT external_id FROM stays WHERE id = :s").param("s", seeded).query(String.class).single()).isEqualTo(seeded.toString());
         assertThat(jdbc.sql("SELECT count(*) FROM stays WHERE source <> 'MOCK'").query(Integer.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM trip_candidates").query(Integer.class).single()).isZero();
+        // V7: pre-existing matches are backfilled (one like is not a match)
+        assertThat(jdbc.sql("SELECT stay_id FROM trip_matches WHERE trip_id = :t").param("t", trip).query(UUID.class).list())
+                .containsExactly(matched);
 
         // 4. identity is unique per (source, external_id), and the source namespace is closed
         assertThatThrownBy(() -> jdbc.sql("INSERT INTO stays (id, name, location_name, source, external_id) VALUES (gen_random_uuid(), 'dup', 'x', 'MOCK', :e)")

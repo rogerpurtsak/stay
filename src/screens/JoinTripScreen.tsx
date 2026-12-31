@@ -5,8 +5,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../../App';
 import { apiClient } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-
-type JoinResponse = { tripId: string; inviteCode: string; locationName: string };
+import { joinErrorMessage, joinTrip, normalizeInviteCode } from '../auth/authFlow';
 
 export default function JoinTripScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -17,7 +16,8 @@ export default function JoinTripScreen() {
   const [error, setError] = useState('');
 
   const handleJoin = async () => {
-    const trimmed = code.trim().toLowerCase();
+    if (loading) return;
+    const trimmed = normalizeInviteCode(code);
     if (!trimmed) {
       setError('Please enter an invite code');
       return;
@@ -31,10 +31,9 @@ export default function JoinTripScreen() {
     setLoading(true);
     setError('');
     try {
-      const resp = await apiClient.post<JoinResponse>(`/api/trips/${trimmed}/join`, {});
-      navigation.replace('TripRoom', { tripId: resp.tripId });
-    } catch (e: any) {
-      setError(e?.message ?? 'Could not find trip. Check the code and try again.');
+      navigation.reset(await joinTrip(apiClient.post, trimmed));
+    } catch (e) {
+      setError(joinErrorMessage(e));
     } finally {
       setLoading(false);
     }
@@ -42,7 +41,7 @@ export default function JoinTripScreen() {
 
   return (
     <View className="flex-1 bg-white px-6 pt-14">
-      <TouchableOpacity onPress={() => navigation.goBack()} className="mb-8">
+      <TouchableOpacity onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))} className="mb-8">
         <Text className="text-gray-400 text-base">← Back</Text>
       </TouchableOpacity>
 

@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Image,
   ActivityIndicator,
-  Linking,
   RefreshControl,
 } from 'react-native';
 import { useRoute, RouteProp, useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -16,7 +15,7 @@ import { apiClient } from '../api/client';
 import { galleryUrls } from '../stays/format';
 import { Stay } from '../stays/types';
 import { StayPrice } from '../components/StayPrice';
-import { canBook } from '../stays/format';
+import { openStayBooking } from '../stays/bookingLink';
 
 type MatchesRoute = RouteProp<RootStackParamList, 'Matches'>;
 
@@ -29,11 +28,11 @@ type Match = {
   isPerfectMatch: boolean;
 };
 
-function MatchCard({ match }: { match: Match }) {
+function MatchCard({ match, tripId }: { match: Match; tripId: string }) {
   const { stay, likedCount, memberCount, isPerfectMatch } = match;
   return (
     <TouchableOpacity
-      onPress={() => canBook(stay) && stay.bookingUrl && Linking.openURL(stay.bookingUrl)}
+      onPress={() => openStayBooking(stay, tripId)}
       activeOpacity={0.85}
       className="flex-row bg-gray-50 rounded-2xl mb-3 overflow-hidden"
     >
@@ -151,7 +150,7 @@ export default function MatchesScreen() {
                 </View>
               </View>
               <Text className="text-gray-400 text-sm mb-4">Everyone in the trip liked these stays.</Text>
-              {perfect.map(m => <MatchCard key={m.stay.id} match={m} />)}
+              {perfect.map(m => <MatchCard key={m.stay.id} match={m} tripId={tripId} />)}
             </View>
           )}
 
@@ -164,7 +163,7 @@ export default function MatchesScreen() {
                 </View>
               </View>
               <Text className="text-gray-400 text-sm mb-4">Liked by multiple members.</Text>
-              {popular.map(m => <MatchCard key={m.stay.id} match={m} />)}
+              {popular.map(m => <MatchCard key={m.stay.id} match={m} tripId={tripId} />)}
             </View>
           )}
         </View>
