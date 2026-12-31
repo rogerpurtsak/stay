@@ -88,18 +88,30 @@ public class StayDeckService {
     public PriceList prices(User user, UUID tripId) {
         Trip trip = access.requireMember(tripId, user);
         List<UUID> candidates = store.candidateIds(tripId);
+        boolean searched = false;
         if (candidates.isEmpty() || trip.getDeckSearchedVersion() < trip.getDeckVersion()) {
             Searched s = searchAndPersist(trip, false);
             trip = s.trip();
             candidates = s.candidates();
+            searched = true;
         }
         String currency = criteriaFactory.currency();
-        List<BigDecimal> prices = view.forIds(trip, candidates).stream()
+        List<BigDecimal> prices = perPersonPrices(trip, candidates, currency);
+        if (prices.isEmpty() && !candidates.isEmpty() && !searched) {
+            // every quote has expired (quotes are held in memory with a TTL): re-quote once, like the deck's refresh
+            Searched s = searchAndPersist(trip, false);
+            trip = s.trip();
+            prices = perPersonPrices(trip, s.candidates(), currency);
+        }
+        return new PriceList(currency, trip.getGuests(), prices);
+    }
+
+    private List<BigDecimal> perPersonPrices(Trip trip, List<UUID> candidates, String currency) {
+        return view.forIds(trip, candidates).stream()
                 .map(s -> DeckFilters.perPerson(s, currency))
                 .filter(java.util.Objects::nonNull)
                 .sorted()
                 .toList();
-        return new PriceList(currency, trip.getGuests(), prices);
     }
 
     /** Explicit refresh: re-quotes, appends newly found properties, never drops or re-deals existing ones. */

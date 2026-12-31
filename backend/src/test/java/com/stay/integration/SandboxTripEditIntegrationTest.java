@@ -202,4 +202,20 @@ class SandboxTripEditIntegrationTest extends IntegrationTestBase {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void thePriceListRequotesWhenEveryQuoteHasExpired() throws Exception {
+        STUB.hotels = List.of(near1, far);
+        Account a = register();
+        Trip t = createTrip(a, trip(100));
+        getJson(a, "/api/trips/" + t.id() + "/stays");
+        int calls = STUB.rateCalls.get();
+
+        coordinator.clear();                                          // e.g. after a backend restart
+        JsonNode p = getJson(a, "/api/trips/" + t.id() + "/stays/prices");
+        assertThat(p.get("prices")).hasSize(2);
+        assertThat(STUB.rateCalls.get()).isEqualTo(calls + 1);
+        getJson(a, "/api/trips/" + t.id() + "/stays/prices");
+        assertThat(STUB.rateCalls.get()).isEqualTo(calls + 1);       // current prices: no new call
+    }
 }
