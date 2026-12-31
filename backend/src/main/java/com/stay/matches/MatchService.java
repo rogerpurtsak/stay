@@ -17,6 +17,9 @@ import java.util.stream.Collectors;
 @Service
 public class MatchService {
 
+    /** A stay is a match once at least this many members liked it (shared with {@link MatchTracker}). */
+    public static final int MIN_LIKES_FOR_MATCH = 2;
+
     private final SwipeRepository swipeRepository;
     private final StayViewService stayView;
     private final TripMemberRepository tripMemberRepository;
@@ -42,7 +45,7 @@ public class MatchService {
                 .collect(Collectors.groupingBy(Swipe::getStayId, Collectors.counting()));
 
         List<Map.Entry<UUID, Long>> matched = likeCountByStay.entrySet().stream()
-                .filter(e -> e.getValue() >= 2)
+                .filter(e -> e.getValue() >= MIN_LIKES_FOR_MATCH)
                 .sorted(Map.Entry.<UUID, Long>comparingByValue().reversed()
                         .thenComparing(Map.Entry::getKey))
                 .toList();

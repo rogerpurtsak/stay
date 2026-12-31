@@ -7,13 +7,13 @@ import {
   ScrollView,
   Modal,
   StyleSheet,
-  Linking,
   Dimensions,
 } from 'react-native';
 import { apiClient } from '../api/client';
 import { Stay } from '../stays/types';
 import { canBook, galleryUrls, isSandbox, ratingLabel, roomSummary, SANDBOX_LABEL } from '../stays/format';
 import { StayPrice } from './StayPrice';
+import { openStayBooking } from '../stays/bookingLink';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -133,7 +133,7 @@ export function StayDetailModal({ stay: initial, onClose, showBookButton = false
           )}
           {showBookButton && bookable && (
             <TouchableOpacity
-              onPress={() => stay.bookingUrl && Linking.openURL(stay.bookingUrl)}
+              onPress={() => openStayBooking(stay, tripId)}
               className="bg-black py-4 rounded-2xl items-center mb-4"
             >
               <Text className="text-white font-semibold text-base">Book Now</Text>

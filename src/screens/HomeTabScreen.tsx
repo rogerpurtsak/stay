@@ -36,7 +36,9 @@ export default function HomeTabScreen() {
           onPress={() => navigation.navigate('Onboarding')}
           className="bg-black py-4 rounded-2xl items-center"
         >
-          <Text className="text-white font-semibold text-base">Create a trip</Text>
+          <Text className="text-white font-semibold text-base">
+            {tripCount === 0 ? 'Create your first trip' : 'Create a trip'}
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => navigation.navigate('JoinTrip')}

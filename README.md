@@ -131,6 +131,32 @@ Whether storing the display snapshot is permitted under Nuitée's sandbox/produc
 before public rollout. To purge provider content: `DELETE FROM stays WHERE source = 'LITEAPI_SANDBOX';` (this also removes the votes on those stays).
 Production access, pricing, look-to-book ratios and permitted caching/display need separate approval from Nuitée.
 
+## Analytics events
+
+Behavioural signals for the core loop (create trip → invite → swipe → match), written as one JSON object per line at INFO on the
+`analytics` logger (no database table yet). Only ids and coarse facts are logged: no names, e-mails, destinations, invite codes, prices
+or provider payloads. Events inside a transaction are written after commit, so a rejected or rolled-back action logs nothing.
+
+```bash
+grep -o '{"event".*' backend.log | jq .     # or point a log aggregator at the analytics logger
+```
+
+| Event | When | Fields (besides `event`, `ts`) |
+|---|---|---|
+| `trip_created` | `POST /api/trips` succeeded | `tripId`, `userId`, `guests`, `radiusKm`, `nights`, `hasCoordinates`, `providerMode` |
+| `friend_joined` | a **new** member was added via `POST /api/trips/{code}/join` (re-joining logs nothing) | `tripId`, `userId` (absent for guests), `guest`, `memberCount` |
+| `swipe_made` | a **new** vote was recorded (like or pass; retried/duplicate votes log nothing) | `tripId`, `userId`, `stayId`, `liked`, `source` |
+| `like_made` | additionally, when that new vote is a like | `tripId`, `userId`, `stayId`, `source` |
+| `match_created` | the like that first brings a stay to 2 likes in a trip | `tripId`, `stayId`, `userId` (who completed it), `likeCount`, `memberCount`, `source` |
+| `booking_button_clicked` | the app reports a tap on a stay's booking link (`POST /api/trips/{id}/events`) | `tripId`, `userId`, `stayId`, `source` |
+
+- `match_created` is emitted **exactly once per (trip, stay)**: the `trip_matches` table (V7) records the first match with a primary key, so
+  concurrent likes, retries and unlike → re-like never repeat it. Matches that existed before V7 are backfilled and not announced.
+- `booking_button_clicked` is accepted only from a trip member, for a stay in that trip's deck that actually has a booking link. Sandbox
+  (LiteAPI) properties are never bookable: the app shows no Book button and the endpoint rejects them with `422 BOOKING_NOT_AVAILABLE`,
+  so there is never a booking signal for a sandbox stay. Clients cannot report any other event type.
+- `source` is `MOCK` or `LITEAPI_SANDBOX`, so demo and sandbox behaviour can be told apart.
+
 ## Tests
 
 Backend (needs Docker for the throw-away Postgres that Testcontainers starts; no API key, no internet):
@@ -145,7 +171,9 @@ cd backend
   401/403/429/5xx/timeouts, retry budget, 200 error envelopes, no booking/payment calls
 - integration against real Postgres (`SandboxModeIntegrationTest` drives the real HTTP client against a loopback stub): shared deck, stable ids, independent
   per-trip quotes, expired/unavailable quotes, refresh, coalescing, races, membership checks, duplicate votes; `MockModeIntegrationTest`;
-  `MigrationUpgradeTest` (existing V5 data upgrades without losing swipes or ids)
+  `MigrationUpgradeTest` (existing V5 data upgrades without losing swipes or ids; existing matches are backfilled);
+  `AnalyticsIntegrationTest` (each event once per real action, none for duplicates/re-joins, one `match_created` under concurrent likes,
+  booking clicks rejected for sandbox stays)
 
 > Docker Engine 29+ requires Testcontainers ≥ 1.21.4; `build.gradle.kts` pins it.
 
@@ -153,7 +181,8 @@ Mobile:
 
 ```bash
 npm run typecheck      # tsc --noEmit
-npm test               # jest-expo: price/quote formatting, error mapping, swipe submission, trip request body
+npm test               # jest-expo: price/quote formatting, error mapping, swipe submission, trip request body,
+                       # swipe physics, image prefetching, booking clicks, post-sign-in navigation
 ```
 
 ### Opt-in live sandbox smoke test

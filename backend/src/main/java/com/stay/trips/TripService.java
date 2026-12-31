@@ -1,6 +1,9 @@
 package com.stay.trips;
 
+import com.stay.analytics.AnalyticsEvent;
+import com.stay.analytics.AnalyticsLogger;
 import com.stay.common.ResourceNotFoundException;
+import com.stay.provider.StayProviderProperties;
 import com.stay.stays.StayResponse;
 import com.stay.stays.StayViewService;
 import com.stay.tripmembers.MemberResponse;
@@ -10,11 +13,10 @@ import com.stay.swipes.Swipe;
 import com.stay.swipes.SwipeRepository;
 import com.stay.users.User;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,10 +24,10 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static com.stay.analytics.AnalyticsLogger.fields;
+
 @Service
 public class TripService {
-
-    private static final Logger log = LoggerFactory.getLogger(TripService.class);
 
     private final TripRepository tripRepository;
     private final TripMemberRepository tripMemberRepository;
@@ -33,19 +35,25 @@ public class TripService {
     private final StayViewService stayView;
     private final TripValidator tripValidator;
     private final TripAccessService access;
+    private final AnalyticsLogger analytics;
+    private final StayProviderProperties providerProperties;
 
     public TripService(TripRepository tripRepository,
                        TripMemberRepository tripMemberRepository,
                        SwipeRepository swipeRepository,
                        StayViewService stayView,
                        TripValidator tripValidator,
-                       TripAccessService access) {
+                       TripAccessService access,
+                       AnalyticsLogger analytics,
+                       StayProviderProperties providerProperties) {
         this.tripRepository = tripRepository;
         this.tripMemberRepository = tripMemberRepository;
         this.swipeRepository = swipeRepository;
         this.stayView = stayView;
         this.tripValidator = tripValidator;
         this.access = access;
+        this.analytics = analytics;
+        this.providerProperties = providerProperties;
     }
 
     public Trip getById(UUID id) {
@@ -90,11 +98,18 @@ public class TripService {
         member.setDisplayName(user.getDisplayName());
         tripMemberRepository.save(member);
 
-        log.info("event=trip_created userId={} tripId={} location={}", user.getId(), saved.getId(), saved.getLocationName());
+        // written after commit; the destination name is deliberately not logged
+        analytics.emit(AnalyticsEvent.TRIP_CREATED, fields(
+                "tripId", saved.getId(), "userId", user.getId(),
+                "guests", saved.getGuests(), "radiusKm", saved.getRadiusKm(),
+                "nights", ChronoUnit.DAYS.between(saved.getStartDate(), saved.getEndDate()),
+                "hasCoordinates", saved.getLatitude() != null && saved.getLongitude() != null,
+                "providerMode", providerProperties.mode()));
 
         return new CreateTripResponse(saved.getId(), saved.getInviteCode());
     }
 
+    @Transactional
     public JoinTripResponse joinTrip(String inviteCode, JoinTripRequest request, User currentUser) {
         Trip trip = tripRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found"));
@@ -113,15 +128,21 @@ public class TripService {
             if (request.guestToken() == null || request.guestToken().isBlank()) {
                 throw new IllegalArgumentException("Guest token is required");
             }
+            if (tripMemberRepository.existsByTripIdAndGuestToken(trip.getId(), request.guestToken())) {
+                return new JoinTripResponse(trip.getId(), trip.getInviteCode(), trip.getLocationName());
+            }
             member.setGuestToken(request.guestToken());
             member.setDisplayName(request.displayName());
         }
 
         tripMemberRepository.save(member);
 
-        log.info("event=friend_joined tripId={} userId={} guest={}", trip.getId(),
-                currentUser != null ? currentUser.getId() : "n/a",
-                currentUser == null);
+        // Only a newly added member: re-joining (returned above) is not a friend joining
+        analytics.emit(AnalyticsEvent.FRIEND_JOINED, fields(
+                "tripId", trip.getId(),
+                "userId", currentUser != null ? currentUser.getId() : null,
+                "guest", currentUser == null,
+                "memberCount", tripMemberRepository.findByTripId(trip.getId()).size()));
 
         return new JoinTripResponse(trip.getId(), trip.getInviteCode(), trip.getLocationName());
     }
